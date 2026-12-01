@@ -104,6 +104,8 @@ textarea::placeholder{color:var(--mute)}
 .chip:hover{border-color:var(--brand);color:var(--brand)}
 .fine{font-size:13px;color:var(--mute);text-align:center;margin-top:8px}
 .scrim{display:none}
+.logout{border:1px solid var(--line);background:none;border-radius:999px;min-height:36px;padding:0 12px;font-size:13px;color:var(--mute)}
+.logout:hover{background:var(--soft)}
 .status{margin-left:auto;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
 .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--line)}
 .status.on::before{background:var(--brand)}.status.off::before{background:var(--gold)}
@@ -116,6 +118,8 @@ textarea::placeholder{color:var(--mute)}
  .row .ghost span{display:none}
 }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="/auth.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -139,7 +143,7 @@ textarea::placeholder{color:var(--mute)}
   <button class="navbtn new" id="newChat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
   <div class="label">Recent</div>
   <div class="recents" id="recents"></div>
-  <div class="me"><div class="av">LW</div><div>Lucas<small>Free plan</small></div></div>
+  <div class="me"><div class="av" id="meAv">?</div><div style="flex:1"><span id="meName">Guest</span><small>Free plan</small></div><button class="logout" id="logout" hidden>Log out</button></div>
  </aside>
  <div class="scrim" id="scrim"></div>
  <main>
@@ -205,7 +209,20 @@ const esc=t=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&q
 
 // greeting by time of day
 const h=new Date().getHours();
-$('#greet').innerHTML=`${h<12?'Good morning':h<18?'Good afternoon':'Good evening'}, Lucas.<br>What job are we <em>hunting</em> today?`;
+const greet=n=>{$('#greet').innerHTML=`${h<12?'Good morning':h<18?'Good afternoon':'Good evening'}${n?', '+esc(n):''}.<br>What job are we <em>hunting</em> today?`};
+greet('');
+// accounts: if Supabase is set up, you must be logged in to use JobGoblin
+let sb=null;
+(async()=>{
+ sb=await window.jgAuth;if(!sb)return;
+ const {data}=await sb.auth.getSession();
+ if(!data.session){location.replace('/login.html');return}
+ const u=data.session.user,name=(u.user_metadata&&u.user_metadata.name)||u.email.split('@')[0];
+ greet(name.split(' ')[0]);$('#meName').textContent=name;
+ $('#meAv').textContent=name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+ const lo=$('#logout');lo.hidden=false;lo.addEventListener('click',async()=>{await sb.auth.signOut();location.replace('/login.html')});
+})();
+async function authHeader(){if(!sb)return {};const {data}=await sb.auth.getSession();return data.session?{Authorization:'Bearer '+data.session.access_token}:{}}
 
 // composer (one instance, moved between home and dock)
 $('#slotHome').append($('#composerT').content.cloneNode(true));
@@ -276,7 +293,7 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
  history.push({role:'user',content:t});
  ctrl=new AbortController();const mine=ctrl;
  try{
-  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:mine.signal,
+  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(await authHeader())},signal:mine.signal,
    body:JSON.stringify({tier:model.id,messages:history.slice(-20)})});
   const j=await r.json().catch(()=>({}));
   if(mine.signal.aborted)return;
@@ -284,6 +301,7 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
   showMode(true);txt.innerHTML=md(j.text);history.push({role:'assistant',content:j.text});
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
+  if(e.code==='login'){location.replace('/login.html');return}
   if(e.code==='no_key'){showMode(false);txt.innerHTML='<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add the GEMINI_API_KEY setting in Vercel.</p>'}
   else if(e.code===429||e.code==='rate_limited')txt.innerHTML='<p>JobGoblin needs a short breather. Try again in a minute.</p>';
   else txt.innerHTML='<p>Something went wrong reaching JobGoblin. Try sending that again.</p>';

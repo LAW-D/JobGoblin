@@ -35,6 +35,16 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
   if (!key) return res.status(500).json({ code: "no_key", error: "GEMINI_API_KEY is not set" });
 
+  // When accounts are set up, only logged-in users can use the AI.
+  const sbUrl = process.env.SUPABASE_URL, sbAnon = process.env.SUPABASE_ANON_KEY;
+  if (sbUrl && sbAnon) {
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    const who = token
+      ? await fetch(`${sbUrl}/auth/v1/user`, { headers: { apikey: sbAnon, Authorization: `Bearer ${token}` } }).catch(() => null)
+      : null;
+    if (!who || !who.ok) return res.status(401).json({ code: "login", error: "Please log in" });
+  }
+
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const msgs = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
   const contents = msgs
