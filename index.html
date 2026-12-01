@@ -23,7 +23,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument S
 button,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.app{display:grid;grid-template-columns:264px minmax(0,1fr);height:100%}
+.app{display:grid;grid-template-columns:264px minmax(0,1fr);height:100vh;height:100dvh}
+main{min-height:0;overflow:hidden}.scrollarea{min-height:0}
 /* sidebar */
 aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px;gap:6px}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 12px;font:800 20px/1 Gabarito,sans-serif}
@@ -293,19 +294,22 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
  history.push({role:'user',content:t});
  ctrl=new AbortController();const mine=ctrl;
  try{
-  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(await authHeader())},signal:mine.signal,
+  const send=async()=>fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(await authHeader())},signal:mine.signal,
    body:JSON.stringify({tier:model.id,messages:history.slice(-20)})});
+  let r=await send();
+  if(!r.ok&&r.status!==401&&r.status!==429&&!mine.signal.aborted){await new Promise(z=>setTimeout(z,800));r=await send()}
   const j=await r.json().catch(()=>({}));
   if(mine.signal.aborted)return;
   if(!r.ok||!j.text)throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status});
   showMode(true);txt.innerHTML=md(j.text);history.push({role:'assistant',content:j.text});
+  scroll.scrollTop=Math.max(0,scroll.scrollTop+m.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16);
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
   if(e.code==='login'){location.replace('/login.html');return}
   if(e.code==='no_key'){showMode(false);txt.innerHTML='<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add the GEMINI_API_KEY setting in Vercel.</p>'}
   else if(e.code===429||e.code==='rate_limited')txt.innerHTML='<p>JobGoblin needs a short breather. Try again in a minute.</p>';
   else txt.innerHTML='<p>Something went wrong reaching JobGoblin. Try sending that again.</p>';
- }finally{if(ctrl===mine){busy=false;ctrl=null}scroll.scrollTop=scroll.scrollHeight}}
+ }finally{if(ctrl===mine){busy=false;ctrl=null}}}
 }
 </script>
 </body>

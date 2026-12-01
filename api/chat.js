@@ -19,7 +19,7 @@ async function ask(model, contents, key) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents,
-      generationConfig: { maxOutputTokens: 1024 },
+      generationConfig: { maxOutputTokens: 4096 },
     }),
   });
   const j = await r.json().catch(() => ({}));
@@ -56,6 +56,8 @@ export default async function handler(req, res) {
   try {
     const model = MODELS[body.tier] || MODELS.iron;
     let out = await ask(model, contents, key);
+    // A busy model or an empty answer: try the same model once more.
+    if (!out.text && out.status !== 429) out = await ask(model, contents, key);
     // If the chosen tier is busy or not on the free plan, fall back to the Medium model once.
     if (!out.text && model !== MODELS.iron) out = await ask(MODELS.iron, contents, key);
     if (out.status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests" });
