@@ -4,18 +4,23 @@
 
 const SYSTEM = `You are JobGoblin, a friendly, slightly mischievous AI career assistant built for high school and college students. You help with finding jobs and internships, resumes, cover letters, interview practice, workplace questions and career planning. Be warm, encouraging and practical. Keep answers short and easy to scan: a sentence or two, then short bullet points if useful. Use plain text with "- " for bullets and **bold** sparingly. No headings, no tables. If a question has nothing to do with jobs or careers, help briefly and then steer back to career help. Students often write in slang; understand it and reply in a relaxed, friendly tone, but keep your own language clean and respectful. Never claim to be another assistant.`;
 
-// Low / Medium / High intelligence tiers. Override any of these in Vercel if Google renames its models.
+// Low / Medium / High intelligence tiers (Google's Gemini 4 family).
+// Override any of these in Vercel (MODEL_LOW, MODEL_MEDIUM, MODEL_HIGH) if Google renames its models.
 const MODELS = {
-  tin: process.env.MODEL_LOW || "gemini-flash-lite-latest",
-  iron: process.env.MODEL_MEDIUM || "gemini-flash-latest",
-  gold: process.env.MODEL_HIGH || "gemini-pro-latest",
+  tin: process.env.MODEL_LOW || "gemini-4-hydrogen",
+  iron: process.env.MODEL_MEDIUM || "gemini-4-hydrogen",
+  gold: process.env.MODEL_HIGH || "gemini-4-neon",
 };
+// How hard each tier thinks before answering. Less thinking = faster replies.
+const THINK = { tin: "low", iron: "medium", gold: null };
+// Used when a tier's model is unavailable (for example Neon on a free API key).
+const FALLBACKS = [process.env.MODEL_FALLBACK || "gemini-4-hydrogen", "gemini-flash-latest"];
 
-// Opens a streaming answer from Gemini. "fast" asks the model to think less, so replies start sooner.
-async function open(model, contents, key, fast) {
+// Opens a streaming answer from Gemini.
+async function open(model, contents, key, level) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
   const cfg = { maxOutputTokens: 4096 };
-  if (fast) cfg.thinkingConfig = { thinkingLevel: "low" };
+  if (level) cfg.thinkingConfig = { thinkingLevel: level };
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -23,16 +28,16 @@ async function open(model, contents, key, fast) {
   });
 }
 
-// Tries the model (and a fallback) until Gemini accepts the request. Returns the open stream or the last status.
-async function connect(model, contents, key, fast) {
-  const tries = [[model, fast], [model, false]];
-  if (model !== MODELS.iron) tries.push([MODELS.iron, true], [MODELS.iron, false]);
+// Tries the tier's model, then the fallbacks, until Gemini accepts the request.
+async function connect(tier, contents, key) {
+  const tries = THINK[tier] ? [[MODELS[tier], THINK[tier]], [MODELS[tier], null]] : [[MODELS[tier], null]];
+  for (const m of FALLBACKS) if (m !== MODELS[tier]) tries.push([m, "low"], [m, null]);
   let last = 502;
-  for (const [m, f] of tries) {
-    const r = await open(m, contents, key, f).catch(() => null);
+  for (const [m, lvl] of tries) {
+    const r = await open(m, contents, key, lvl).catch(() => null);
     if (r && r.ok && r.body) return { r };
     last = r ? r.status : 502;
-    if (last === 429) break;
+    if (last === 429 && m === MODELS[tier]) continue;
   }
   return { status: last };
 }
@@ -64,7 +69,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Send at least one user message" });
 
   const tier = MODELS[body.tier] ? body.tier : "iron";
-  const { r, status } = await connect(MODELS[tier], contents, key, tier !== "gold");
+  const { r, status } = await connect(tier, contents, key);
   if (!r) {
     if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests" });
     return res.status(502).json({ error: "The AI did not answer" });
