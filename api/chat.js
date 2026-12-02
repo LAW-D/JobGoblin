@@ -28,27 +28,49 @@ async function open(model, contents, key, level) {
   });
 }
 
-// Tries the tier's model, then the fallbacks, until Gemini accepts the request.
+// Claude models for each tier (used first when ANTHROPIC_API_KEY is set in Vercel).
+const CLAUDE = {
+  tin: process.env.CLAUDE_LOW || "claude-haiku-5-5",
+  iron: process.env.CLAUDE_MEDIUM || "claude-sonnet-5-5",
+  gold: process.env.CLAUDE_HIGH || "claude-opus-5-5",
+};
+
+// Opens a streaming answer from Claude. Same message history, Claude's format.
+async function openClaude(model, contents, key) {
+  const messages = contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: c.parts[0].text }));
+  return fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model, max_tokens: 4096, system: SYSTEM, messages, stream: true }),
+  });
+}
+
+// Tries Claude (if set up), then the tier's Gemini model, then the Gemini fallbacks.
 async function connect(tier, contents, key) {
-  const tries = THINK[tier] ? [[MODELS[tier], THINK[tier]], [MODELS[tier], null]] : [[MODELS[tier], null]];
-  for (const m of FALLBACKS) if (m !== MODELS[tier]) tries.push([m, "low"], [m, null]);
+  const tries = [];
+  const ck = process.env.ANTHROPIC_API_KEY;
+  if (ck) tries.push({ kind: "claude", m: CLAUDE[tier] }, ...(tier !== "tin" ? [{ kind: "claude", m: CLAUDE.tin }] : []));
+  if (key) {
+    tries.push({ kind: "gemini", m: MODELS[tier], lvl: THINK[tier] });
+    if (THINK[tier]) tries.push({ kind: "gemini", m: MODELS[tier], lvl: null });
+    for (const m of FALLBACKS) if (m !== MODELS[tier]) tries.push({ kind: "gemini", m, lvl: "low" }, { kind: "gemini", m, lvl: null });
+  }
   let last = 502;
   const log = [];
   const t0 = Date.now();
-  for (const [m, lvl] of tries) {
+  const go = (t) => (t.kind === "claude" ? openClaude(t.m, contents, ck) : open(t.m, contents, key, t.lvl))
+    .catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+  for (const t of tries) {
     if (Date.now() - t0 > 40000) break;
-    let r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
-    // 503 = Google is overloaded for a moment: wait a second and try the same model once more.
-    if (r.status === 503) {
-      await new Promise((z) => setTimeout(z, 1200));
-      r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
-    }
-    if (r.ok && r.body) return { r, model: m, log };
+    let r = await go(t);
+    // 503/529 = the AI company is overloaded for a moment: wait a second and try once more.
+    if (r.status === 503 || r.status === 529) { await new Promise((z) => setTimeout(z, 1200)); r = await go(t); }
+    if (r.ok && r.body) return { r, model: t.m, kind: t.kind, log };
     last = r.status || 502;
     const raw = await r.text().catch(() => "");
     let why = raw;
     try { why = JSON.parse(raw).error?.message || raw; } catch {}
-    log.push(`${m}${lvl ? "/" + lvl : ""}: ${r.status} ${why.replace(/\s+/g, " ").slice(0, 120)}`);
+    log.push(`${t.m}${t.lvl ? "/" + t.lvl : ""}: ${r.status} ${why.replace(/\s+/g, " ").slice(0, 120)}`);
   }
   console.error("JobGoblin AI failed:", log.join(" | "));
   return { status: last, log };
@@ -58,9 +80,9 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY;
 
   // The page calls GET once on load to see whether the AI is set up.
-  if (req.method === "GET") return res.status(200).json({ ready: !!key });
+  if (req.method === "GET") return res.status(200).json({ ready: !!(key || process.env.ANTHROPIC_API_KEY) });
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
-  if (!key) return res.status(500).json({ code: "no_key", error: "GEMINI_API_KEY is not set" });
+  if (!key && !process.env.ANTHROPIC_API_KEY) return res.status(500).json({ code: "no_key", error: "No AI key is set" });
 
   // When accounts are set up, only logged-in users can use the AI.
   const sbUrl = process.env.SUPABASE_URL, sbAnon = process.env.SUPABASE_ANON_KEY;
@@ -81,14 +103,14 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Send at least one user message" });
 
   const tier = MODELS[body.tier] ? body.tier : "iron";
-  const { r, status, model, log } = await connect(tier, contents, key);
+  const { r, status, model, kind, log } = await connect(tier, contents, key);
   if (!r) {
     const detail = log.join(" | ");
     if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests", detail });
     return res.status(502).json({ error: "The AI did not answer", detail });
   }
 
-  // Send the answer to the browser word by word as Gemini writes it.
+  // Send the answer to the browser word by word as the AI writes it.
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   const reader = r.body.getReader(), dec = new TextDecoder();
   let buf = "", sent = 0, finish = "";
@@ -103,9 +125,13 @@ export default async function handler(req, res) {
         if (!line.startsWith("data:")) continue;
         try {
           const j = JSON.parse(line.slice(5));
-          const t = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+          const t = kind === "claude"
+            ? (j.type === "content_block_delta" && j.delta?.type === "text_delta" ? j.delta.text : "")
+            : (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+          if (kind === "claude" && j.type === "message_delta") finish = j.delta?.stop_reason || finish;
+          if (kind === "claude" && j.type === "error") finish = j.error?.message || "error";
           if (t) { res.write(t); sent += t.length; }
-          finish = j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || finish;
+          if (kind !== "claude") finish = j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || finish;
         } catch {}
       }
     }
