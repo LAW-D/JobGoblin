@@ -119,6 +119,15 @@ textarea::placeholder{color:var(--mute)}
  .row .ghost span{display:none}
 }
 </style>
+<script>
+// Hide the app until we know you're logged in, so it never flashes before the login page.
+(function(){var d=document.documentElement;d.classList.add('gate');
+ var has=false;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(/^sb-.*-auth-token$/.test(k)){has=true;break}}}catch(e){has=true}
+ window.jgReveal=function(){d.classList.remove('gate')};
+ if(!has){fetch('/api/config').then(function(r){return r.json()}).then(function(c){if(c.url&&c.anonKey)location.replace('/login.html');else jgReveal()}).catch(jgReveal)}
+ setTimeout(jgReveal,6000)})();
+</script>
+<style>html.gate body{visibility:hidden}html.gate{background:light-dark(#fbfaf6,#141613)}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="/auth.js"></script>
 </head>
@@ -215,9 +224,10 @@ greet('');
 // accounts: if Supabase is set up, you must be logged in to use JobGoblin
 let sb=null;
 (async()=>{
- sb=await window.jgAuth;if(!sb)return;
+ sb=await window.jgAuth;if(!sb){jgReveal();return}
  const {data}=await sb.auth.getSession();
  if(!data.session){location.replace('/login.html');return}
+ jgReveal();
  const u=data.session.user,name=(u.user_metadata&&u.user_metadata.name)||u.email.split('@')[0];
  greet(name.split(' ')[0]);$('#meName').textContent=name;
  $('#meAv').textContent=name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
