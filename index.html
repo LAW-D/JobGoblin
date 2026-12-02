@@ -29,6 +29,7 @@ main{min-height:0;overflow:hidden}.scrollarea{min-height:0}
 aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px;gap:6px}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 12px;font:800 20px/1 Gabarito,sans-serif}
 .brand svg{width:30px;height:30px}
+[hidden]{display:none!important}
 .navbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;text-align:left;font-size:15px}
 .navbtn:hover{background:var(--soft)}
 .navbtn.new{background:var(--brand);color:var(--brand-ink);font-weight:600}
@@ -200,7 +201,7 @@ textarea::placeholder{color:var(--mute)}
   <div class="scrollarea" id="scroll">
    <section class="home" id="home">
     <svg class="mark" aria-hidden="true"><use href="#gob"/></svg>
-    <h1 id="greet">Good evening, Lucas.<br>What job are we <em>hunting</em> today?</h1>
+    <h1 id="greet">Good evening.<br>What job are we <em>hunting</em> today?</h1>
     <div class="composer" id="slotHome"></div>
    </section>
    <section class="chat" id="chat" hidden></section>
