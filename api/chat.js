@@ -19,7 +19,7 @@ const FALLBACKS = [process.env.MODEL_FALLBACK || "gemini-4-hydrogen", "gemini-fl
 // Opens a streaming answer from Gemini.
 async function open(model, contents, key, level) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
-  const cfg = { maxOutputTokens: 4096 };
+  const cfg = { maxOutputTokens: 8192 };
   if (level) cfg.thinkingConfig = { thinkingLevel: level };
   return fetch(url, {
     method: "POST",
@@ -33,13 +33,16 @@ async function connect(tier, contents, key) {
   const tries = THINK[tier] ? [[MODELS[tier], THINK[tier]], [MODELS[tier], null]] : [[MODELS[tier], null]];
   for (const m of FALLBACKS) if (m !== MODELS[tier]) tries.push([m, "low"], [m, null]);
   let last = 502;
+  const log = [];
   for (const [m, lvl] of tries) {
-    const r = await open(m, contents, key, lvl).catch(() => null);
-    if (r && r.ok && r.body) return { r };
-    last = r ? r.status : 502;
-    if (last === 429 && m === MODELS[tier]) continue;
+    const r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+    if (r.ok && r.body) return { r, model: m, log };
+    last = r.status || 502;
+    const why = await r.text().catch(() => "");
+    log.push(`${m}${lvl ? "/" + lvl : ""}: ${r.status} ${why.replace(/\s+/g, " ").slice(0, 160)}`);
   }
-  return { status: last };
+  console.error("JobGoblin AI failed:", log.join(" | "));
+  return { status: last, log };
 }
 
 export default async function handler(req, res) {
@@ -69,16 +72,17 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Send at least one user message" });
 
   const tier = MODELS[body.tier] ? body.tier : "iron";
-  const { r, status } = await connect(tier, contents, key);
+  const { r, status, model, log } = await connect(tier, contents, key);
   if (!r) {
-    if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests" });
-    return res.status(502).json({ error: "The AI did not answer" });
+    const detail = log.map((l) => l.split(" ").slice(0, 2).join(" ")).join(", ");
+    if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests", detail });
+    return res.status(502).json({ error: "The AI did not answer", detail });
   }
 
   // Send the answer to the browser word by word as Gemini writes it.
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   const reader = r.body.getReader(), dec = new TextDecoder();
-  let buf = "";
+  let buf = "", sent = 0, finish = "";
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -91,10 +95,15 @@ export default async function handler(req, res) {
         try {
           const j = JSON.parse(line.slice(5));
           const t = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
-          if (t) res.write(t);
+          if (t) { res.write(t); sent += t.length; }
+          finish = j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || finish;
         } catch {}
       }
     }
-  } catch {}
+  } catch (e) { finish = finish || "stream error " + e; }
+  if (!sent) {
+    console.error("JobGoblin empty answer from", model, finish);
+    res.write(`\u0000${model} sent no text (${finish || "no reason given"})`);
+  }
   res.end();
 }

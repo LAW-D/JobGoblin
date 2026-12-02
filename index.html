@@ -309,23 +309,24 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
   let r=await send();
   if(!r.ok&&r.status!==401&&r.status!==429&&!mine.signal.aborted){await new Promise(z=>setTimeout(z,800));r=await send()}
   if(!r.ok||!(r.headers.get('content-type')||'').startsWith('text/plain')){const j=await r.json().catch(()=>({}));
-   if(mine.signal.aborted)return;throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status})}
+   if(mine.signal.aborted)return;throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status,detail:j.detail||('HTTP '+r.status)})}
   // show the answer as it streams in
   const rd=r.body.getReader(),dec=new TextDecoder();let acc='',first=true;
   for(;;){const {value,done}=await rd.read();if(done)break;if(mine.signal.aborted)return;
-   acc+=dec.decode(value,{stream:true});if(!acc.trim())continue;
+   acc+=dec.decode(value,{stream:true});if(!acc.trim()||acc.startsWith('\u0000'))continue;
    txt.innerHTML=md(acc);
    if(first){first=false;showMode(true);scroll.scrollTop=Math.max(0,scroll.scrollTop+m.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16)}
   }
   if(mine.signal.aborted)return;
-  if(!acc.trim())throw Object.assign(new Error('empty'),{code:502});
+  if(acc.startsWith('\u0000'))throw Object.assign(new Error('empty'),{code:502,detail:acc.slice(1)});
+  if(!acc.trim())throw Object.assign(new Error('empty'),{code:502,detail:'empty reply'});
   history.push({role:'assistant',content:acc.trim()});
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
   if(e.code==='login'){location.replace('/login.html');return}
   if(e.code==='no_key'){showMode(false);txt.innerHTML='<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add the GEMINI_API_KEY setting in Vercel.</p>'}
   else if(e.code===429||e.code==='rate_limited')txt.innerHTML='<p>JobGoblin needs a short breather. Try again in a minute.</p>';
-  else txt.innerHTML='<p>Something went wrong reaching JobGoblin. Try sending that again.</p>';
+  else txt.innerHTML='<p>Something went wrong reaching JobGoblin. Try sending that again.</p>'+(e.detail?`<p style="font-size:12px;opacity:.6">Details: ${esc(String(e.detail))}</p>`:'');
  }finally{if(ctrl===mine){busy=false;ctrl=null}}}
 }
 </script>
