@@ -14,7 +14,7 @@ const MODELS = {
 // How hard each tier thinks before answering. Less thinking = faster replies.
 const THINK = { tin: "low", iron: "medium", gold: null };
 // Used when a tier's model is unavailable (for example Neon on a free API key).
-const FALLBACKS = [process.env.MODEL_FALLBACK || "gemini-4-hydrogen", "gemini-flash-latest"];
+const FALLBACKS = [process.env.MODEL_FALLBACK || "gemini-4-hydrogen", "gemini-flash-latest", "gemini-flash-lite-latest"];
 
 // Opens a streaming answer from Gemini.
 async function open(model, contents, key, level) {
@@ -34,12 +34,21 @@ async function connect(tier, contents, key) {
   for (const m of FALLBACKS) if (m !== MODELS[tier]) tries.push([m, "low"], [m, null]);
   let last = 502;
   const log = [];
+  const t0 = Date.now();
   for (const [m, lvl] of tries) {
-    const r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+    if (Date.now() - t0 > 40000) break;
+    let r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+    // 503 = Google is overloaded for a moment: wait a second and try the same model once more.
+    if (r.status === 503) {
+      await new Promise((z) => setTimeout(z, 1200));
+      r = await open(m, contents, key, lvl).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+    }
     if (r.ok && r.body) return { r, model: m, log };
     last = r.status || 502;
-    const why = await r.text().catch(() => "");
-    log.push(`${m}${lvl ? "/" + lvl : ""}: ${r.status} ${why.replace(/\s+/g, " ").slice(0, 160)}`);
+    const raw = await r.text().catch(() => "");
+    let why = raw;
+    try { why = JSON.parse(raw).error?.message || raw; } catch {}
+    log.push(`${m}${lvl ? "/" + lvl : ""}: ${r.status} ${why.replace(/\s+/g, " ").slice(0, 120)}`);
   }
   console.error("JobGoblin AI failed:", log.join(" | "));
   return { status: last, log };
@@ -74,7 +83,7 @@ export default async function handler(req, res) {
   const tier = MODELS[body.tier] ? body.tier : "iron";
   const { r, status, model, log } = await connect(tier, contents, key);
   if (!r) {
-    const detail = log.map((l) => l.split(" ").slice(0, 2).join(" ")).join(", ");
+    const detail = log.join(" | ");
     if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests", detail });
     return res.status(502).json({ error: "The AI did not answer", detail });
   }
