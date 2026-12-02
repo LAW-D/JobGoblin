@@ -49,6 +49,18 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .memdlg .row2{display:flex;gap:8px;justify-content:flex-end}
 .memdlg button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px}
 .memdlg button.danger{color:#c0392b}
+.paycard{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--soft);max-width:560px}
+.paycard p{margin:0 0 8px}.paycard ul{margin:0 0 12px;padding-left:20px}
+.paybtn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border-radius:999px;background:var(--brand);color:var(--brand-ink);font-weight:600;text-decoration:none}
+.paybtn:hover{filter:brightness(1.06)}
+.refill{font-size:13px;color:var(--mute);margin-top:10px!important}
+.navbtn.up{color:var(--brand);font-weight:600}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:4px 0 6px}
+.plan{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card);display:flex;flex-direction:column}
+.plan.best{border-color:var(--brand)}.pname{font-weight:700;font-size:15px}
+.pprice{font-size:24px;font-weight:700;margin:2px 0 6px}.pprice span{font-size:13px;font-weight:400;color:var(--mute)}
+.plan ul{margin:0 0 12px;padding-left:18px;font-size:14px;flex:1}.plan .paybtn{width:100%}
+.plandlg{width:min(560px,92vw)}
 .me{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:14px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:14px}
 .me small{display:block;color:var(--mute);font-size:13px}
@@ -165,10 +177,12 @@ textarea::placeholder{color:var(--mute)}
   <button class="navbtn new" id="newChat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
   <div class="label">Recent</div>
   <div class="recents" id="recents"></div>
+  <button class="navbtn up" id="upBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg><span id="upLabel">Upgrade</span></button>
   <button class="navbtn" id="memBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2a4.5 4.5 0 0 0-4.4 5.5A4 4 0 0 0 4 15a4 4 0 0 0 5.5 3.7V22M14.5 2a4.5 4.5 0 0 1 4.4 5.5A4 4 0 0 1 20 15a4 4 0 0 1-5.5 3.7V22M12 4v18"/></svg>Memory</button>
-  <div class="me"><div class="av" id="meAv">?</div><div style="flex:1"><span id="meName">Guest</span><small>Free plan</small></div><button class="logout" id="logout" hidden>Log out</button></div>
+  <div class="me"><div class="av" id="meAv">?</div><div style="flex:1"><span id="meName">Guest</span><small id="mePlan">Free plan</small></div><button class="logout" id="logout" hidden>Log out</button></div>
  </aside>
  <div class="scrim" id="scrim"></div>
+ <dialog class="memdlg plandlg" id="planDlg"><h2>Upgrade JobGoblin</h2><p class="sub">Free includes 25 messages (5 of them Gold), refilled every 5 hours.</p><div id="planBody"></div><div class="row2"><button type="button" id="planClose">Close</button></div></dialog>
  <dialog class="memdlg" id="memDlg"><h2>What JobGoblin remembers</h2><p class="sub">JobGoblin keeps short notes from your chats so it can help you better next time. Only you can see them.</p><pre id="memText">Loading…</pre><div class="row2"><button type="button" class="danger" id="memClear">Forget everything</button><button type="button" id="memClose">Close</button></div></dialog>
  <main>
   <header>
@@ -245,7 +259,7 @@ let sb=null;
  const u=data.session.user,name=(u.user_metadata&&u.user_metadata.name)||u.email.split('@')[0];
  greet(name.split(' ')[0]);$('#meName').textContent=name;
  $('#meAv').textContent=name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
- $('#memBtn').hidden=false;loadChats();
+ $('#memBtn').hidden=false;loadChats();me=u;loadPlan();
  const lo=$('#logout');lo.hidden=false;lo.addEventListener('click',async()=>{await sb.auth.signOut();location.replace('/login.html')});
 })();
 async function authHeader(){if(!sb)return {};const {data}=await sb.auth.getSession();return data.session?{Authorization:'Bearer '+data.session.access_token}:{}}
@@ -281,6 +295,33 @@ async function deleteChat(id){const c=chats.find(x=>x.id===id);if(!confirm(`Dele
  const {error}=await sb.from('conversations').delete().eq('id',id);
  if(error){alert('Could not delete that chat. Try again.');return}
  if(id===convId)reset();chats=chats.filter(x=>x.id!==id);drawRecents()}
+// plans + paywall. Paying happens on Stripe's secure page; limits are enforced on the server.
+let me=null,myPlan='free',cfg={};
+const PLAN_NAMES={free:'Free plan',plus:'Plus plan',pro:'Pro plan'};
+fetch('/api/config').then(r=>r.json()).then(c=>{cfg=c;drawPlan()}).catch(()=>{});
+function payUrl(plan){const l=cfg.plans&&cfg.plans[plan]&&cfg.plans[plan].link;if(!l||!me)return null;
+ const u=new URL(l);u.searchParams.set('client_reference_id',plan+'_'+me.id);if(me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
+function planCards(only){const P=cfg.plans||{};
+ const list=[['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&(!only||only.includes(id))&&payUrl(id));
+ if(!list.length)return '';
+ return `<div class="plans">`+list.map(([id,name,x])=>`<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
+  <ul><li>Unlimited Tin and Iron messages</li><li>${x.gold5h} Gold messages, refilled every 5 hours</li><li>Cancel anytime</li></ul>
+  <a class="paybtn" href="${esc(payUrl(id))}" target="_blank" rel="noopener">Get ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`}
+function drawPlan(){$('#mePlan').textContent=PLAN_NAMES[myPlan]||'Free plan';const b=$('#upBtn');
+ if(myPlan!=='free'){if(cfg.manageLink){b.dataset.go=cfg.manageLink;$('#upLabel').textContent='Manage plan';b.hidden=false}else b.hidden=true}
+ else{b.dataset.go='';$('#upLabel').textContent='Upgrade';b.hidden=!planCards()}}
+async function loadPlan(){if(!sb)return;const {data}=await sb.from('plans').select('plan').maybeSingle();myPlan=data&&PLAN_NAMES[data.plan]?data.plan:'free';drawPlan()}
+const when=iso=>{const d=new Date(iso);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(d.toDateString()!==new Date().toDateString()?' tomorrow':'')};
+function paywall(msg,resetAt,only){const cards=planCards(only);
+ return `<div class="paycard"><p><b>${esc(msg)}</b></p>`+(cards?`<p>Want more? Pick a plan:</p>${cards}`:'')
+  +(resetAt?`<p class="refill">${cards?'Or wait. ':''}More messages at ${when(resetAt)}.</p>`:'')+`</div>`}
+$('#upBtn').addEventListener('click',()=>{const b=$('#upBtn');sideOpen(false);
+ if(b.dataset.go){window.open(b.dataset.go,'_blank','noopener');return}
+ $('#planBody').innerHTML=planCards()||'<p>Plans aren\'t available yet.</p>';$('#planDlg').showModal()});
+$('#planClose').addEventListener('click',()=>$('#planDlg').close());
+// coming back from Stripe: check for the new plan a few times while Stripe tells our server
+if(new URLSearchParams(location.search).has('upgraded')){window.history.replaceState(null,'','/');let n=0;const t=setInterval(async()=>{n++;await loadPlan();if(myPlan!=='free'||n>10)clearInterval(t)},3000)}
+
 // save a finished exchange, then let JobGoblin update its memory
 async function saveTurn(q,a){if(!sb)return;
  try{
@@ -363,7 +404,7 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
   let r=await send();
   if(!r.ok&&r.status!==401&&r.status!==429&&!mine.signal.aborted){await new Promise(z=>setTimeout(z,800));r=await send()}
   if(!r.ok||!(r.headers.get('content-type')||'').startsWith('text/plain')){const j=await r.json().catch(()=>({}));
-   if(mine.signal.aborted)return;throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status,detail:j.detail||('HTTP '+r.status)})}
+   if(mine.signal.aborted)return;throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status,detail:j.detail||('HTTP '+r.status),resetAt:j.resetAt})}
   // show the answer as it streams in
   const rd=r.body.getReader(),dec=new TextDecoder();let acc='',first=true;
   for(;;){const {value,done}=await rd.read();if(done)break;if(mine.signal.aborted)return;
@@ -379,7 +420,9 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
   if(e.code==='login'){location.replace('/login.html');return}
-  if(e.code==='no_key'){showMode(false);txt.innerHTML='<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add the GEMINI_API_KEY setting in Vercel.</p>'}
+  if(e.code==='no_key'){showMode(false);txt.innerHTML='<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add an AI key in Vercel.</p>'}
+  else if(e.code==='paywall'||e.code==='upsell'){txt.innerHTML=paywall(e.message,e.resetAt,e.code==='upsell'?['pro']:null);requestAnimationFrame(()=>scroll.scrollTop=scroll.scrollHeight)}
+  else if(e.code==='limit')txt.innerHTML=`<p>${esc(e.message)}</p>`+(e.resetAt?`<p class="refill">More messages at ${when(e.resetAt)}.</p>`:'');
   else if(e.code===429||e.code==='rate_limited')txt.innerHTML='<p>JobGoblin needs a short breather. Try again in a minute.</p>';
   else txt.innerHTML='<p>Something went wrong reaching JobGoblin. Try sending that again.</p>'+(e.detail?`<p style="font-size:12px;opacity:.6">Details: ${esc(String(e.detail))}</p>`:'');
  }finally{if(ctrl===mine){busy=false;ctrl=null}}}
