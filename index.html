@@ -37,6 +37,18 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .recents{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .recents .navbtn{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:44px}
 .recents .navbtn.on{background:var(--soft);font-weight:600}
+.chatrow{position:relative}.chatrow .navbtn{padding-right:40px}
+.chatrow .del{position:absolute;right:4px;top:6px;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:18px;line-height:1;opacity:0}
+.chatrow:hover .del,.chatrow .del:focus-visible{opacity:1}.chatrow .del:hover{background:var(--line)}
+@media (hover:none){.chatrow .del{opacity:.7}}
+.empty{font-size:13px;color:var(--mute);padding:6px 12px}
+.memdlg{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,92vw)}
+.memdlg::backdrop{background:rgba(0,0,0,.45)}
+.memdlg h2{margin:0 0 6px;font-size:20px}.memdlg p.sub{margin:0 0 14px;color:var(--mute);font-size:14px}
+.memdlg pre{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--soft);border-radius:10px;padding:12px;max-height:50vh;overflow:auto;margin:0 0 16px}
+.memdlg .row2{display:flex;gap:8px;justify-content:flex-end}
+.memdlg button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px}
+.memdlg button.danger{color:#c0392b}
 .me{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:14px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:14px}
 .me small{display:block;color:var(--mute);font-size:13px}
@@ -153,9 +165,11 @@ textarea::placeholder{color:var(--mute)}
   <button class="navbtn new" id="newChat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
   <div class="label">Recent</div>
   <div class="recents" id="recents"></div>
+  <button class="navbtn" id="memBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2a4.5 4.5 0 0 0-4.4 5.5A4 4 0 0 0 4 15a4 4 0 0 0 5.5 3.7V22M14.5 2a4.5 4.5 0 0 1 4.4 5.5A4 4 0 0 1 20 15a4 4 0 0 1-5.5 3.7V22M12 4v18"/></svg>Memory</button>
   <div class="me"><div class="av" id="meAv">?</div><div style="flex:1"><span id="meName">Guest</span><small>Free plan</small></div><button class="logout" id="logout" hidden>Log out</button></div>
  </aside>
  <div class="scrim" id="scrim"></div>
+ <dialog class="memdlg" id="memDlg"><h2>What JobGoblin remembers</h2><p class="sub">JobGoblin keeps short notes from your chats so it can help you better next time. Only you can see them.</p><pre id="memText">Loading…</pre><div class="row2"><button type="button" class="danger" id="memClear">Forget everything</button><button type="button" id="memClose">Close</button></div></dialog>
  <main>
   <header>
    <button class="menu" id="menu" aria-label="Open chats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -231,6 +245,7 @@ let sb=null;
  const u=data.session.user,name=(u.user_metadata&&u.user_metadata.name)||u.email.split('@')[0];
  greet(name.split(' ')[0]);$('#meName').textContent=name;
  $('#meAv').textContent=name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+ $('#memBtn').hidden=false;loadChats();
  const lo=$('#logout');lo.hidden=false;lo.addEventListener('click',async()=>{await sb.auth.signOut();location.replace('/login.html')});
 })();
 async function authHeader(){if(!sb)return {};const {data}=await sb.auth.getSession();return data.session?{Authorization:'Bearer '+data.session.access_token}:{}}
@@ -245,10 +260,46 @@ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventD
 form.addEventListener('submit',e=>{e.preventDefault();submit()});
 $('#attach').addEventListener('click',()=>input.focus());
 
-// recents
+// recents: your saved chats (when accounts are on), or sample prompts (when they're off)
 const rec=$('#recents');
-const drawRecents=(active)=>{rec.innerHTML=RECENTS.map(t=>`<button class="navbtn${t===active?' on':''}">${esc(t)}</button>`).join('')};
+let convId=null,chats=null;
+const drawRecents=(active)=>{
+ if(!chats){rec.innerHTML=RECENTS.map(t=>`<button class="navbtn${t===active?' on':''}">${esc(t)}</button>`).join('');return}
+ rec.innerHTML=chats.length?chats.map(c=>`<div class="chatrow"><button class="navbtn${c.id===convId?' on':''}" data-id="${c.id}" title="${esc(c.title)}">${esc(c.title)}</button><button class="del" data-del="${c.id}" aria-label="Delete chat ${esc(c.title)}">×</button></div>`).join(''):'<div class="empty">Your chats will show up here.</div>'};
 drawRecents();
+async function loadChats(){if(!sb)return;
+ const {data,error}=await sb.from('conversations').select('id,title').order('updated_at',{ascending:false}).limit(50);
+ if(error){console.warn('chats:',error.message);return}chats=data;drawRecents()}
+async function openChat(id){if(!sb||busy)return;
+ const {data,error}=await sb.from('messages').select('role,content').eq('conversation_id',id).order('created_at').order('id');
+ if(error){console.warn(error.message);return}
+ reset();convId=id;start();history=data.map(m=>({role:m.role,content:m.content}));
+ chat.innerHTML=data.map(m=>m.role==='user'?`<div class="msg user"><div class="bub">${esc(m.content)}</div></div>`
+  :`<div class="msg bot"><svg class="mini" aria-hidden="true"><use href="#gob"/></svg><div class="body"><div class="who">JobGoblin</div><div class="txt">${md(m.content)}</div></div></div>`).join('');
+ drawRecents();scroll.scrollTop=scroll.scrollHeight}
+async function deleteChat(id){const c=chats.find(x=>x.id===id);if(!confirm(`Delete "${c?c.title:'this chat'}"? This can't be undone.`))return;
+ const {error}=await sb.from('conversations').delete().eq('id',id);
+ if(error){alert('Could not delete that chat. Try again.');return}
+ if(id===convId)reset();chats=chats.filter(x=>x.id!==id);drawRecents()}
+// save a finished exchange, then let JobGoblin update its memory
+async function saveTurn(q,a){if(!sb)return;
+ try{
+  if(!convId){const {data,error}=await sb.from('conversations').insert({title:q.replace(/\s+/g,' ').slice(0,60)}).select('id').single();if(error)throw error;convId=data.id}
+  const {error:e2}=await sb.from('messages').insert([{conversation_id:convId,role:'user',content:q},{conversation_id:convId,role:'assistant',content:a}]);if(e2)throw e2;
+  await sb.from('conversations').update({updated_at:new Date().toISOString()}).eq('id',convId);
+  loadChats();
+ }catch(e){console.warn('save:',e.message||e)}
+ fetch('/api/memory',{method:'POST',headers:{'Content-Type':'application/json',...(await authHeader())},body:JSON.stringify({exchange:[{role:'user',content:q},{role:'assistant',content:a}]})}).catch(()=>{})}
+// memory panel
+const memDlg=$('#memDlg');
+$('#memBtn').addEventListener('click',async()=>{$('#memText').textContent='Loading…';memDlg.showModal();sideOpen(false);
+ const {data,error}=await sb.from('memories').select('notes').maybeSingle();
+ $('#memText').textContent=error?'Memory isn\'t set up yet.':(data&&data.notes.trim())||'Nothing yet. Chat with JobGoblin and it will remember useful things, like your goals and the jobs you want.'});
+$('#memClose').addEventListener('click',()=>memDlg.close());
+$('#memClear').addEventListener('click',async()=>{if(!confirm('Make JobGoblin forget everything it remembers about you?'))return;
+ const {error}=await sb.from('memories').delete().not('user_id','is',null);
+ $('#memText').textContent=error?'Could not clear memory. Try again.':'Forgotten. JobGoblin starts fresh.'});
+
 
 // model picker
 const dd=$('#dd'),pick=$('#pick');
@@ -269,11 +320,14 @@ const side=$('#side'),scrim=$('#scrim');
 const sideOpen=o=>{side.classList.toggle('open',o);scrim.classList.toggle('open',o)};
 $('#menu').addEventListener('click',()=>sideOpen(true));scrim.addEventListener('click',()=>sideOpen(false));
 $('#newChat').addEventListener('click',()=>{reset();sideOpen(false)});
-rec.addEventListener('click',e=>{const b=e.target.closest('.navbtn');if(!b)return;reset();input.value=b.textContent;submit();drawRecents(b.textContent);sideOpen(false)});
+rec.addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){deleteChat(d.dataset.del);return}
+ const b=e.target.closest('.navbtn');if(!b)return;sideOpen(false);
+ if(b.dataset.id){openChat(b.dataset.id);return}
+ reset();input.value=b.textContent;submit();drawRecents(b.textContent)});
 
 // chat
 const chat=$('#chat'),scroll=$('#scroll');
-function reset(){started=false;history=[];if(ctrl)ctrl.abort();busy=false;chat.innerHTML='';chat.hidden=true;$('#home').hidden=false;$('#dock').hidden=true;
+function reset(){started=false;history=[];convId=null;if(ctrl)ctrl.abort();busy=false;chat.innerHTML='';chat.hidden=true;$('#home').hidden=false;$('#dock').hidden=true;
  $('#slotHome').append(form,$('#chips'),document.querySelector('.fine'));$('#chips').hidden=false;drawRecents();input.focus()}
 function start(){if(started)return;started=true;$('#home').hidden=true;chat.hidden=false;$('#dock').hidden=false;
  $('#slotDock').append(form,document.querySelector('.fine'));$('#chips').hidden=true}
@@ -321,6 +375,7 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
   if(acc.startsWith('\u0000'))throw Object.assign(new Error('empty'),{code:502,detail:acc.slice(1)});
   if(!acc.trim())throw Object.assign(new Error('empty'),{code:502,detail:'empty reply'});
   history.push({role:'assistant',content:acc.trim()});
+  saveTurn(t,acc.trim());
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
   if(e.code==='login'){location.replace('/login.html');return}

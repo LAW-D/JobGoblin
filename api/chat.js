@@ -17,14 +17,14 @@ const THINK = { tin: "low", iron: "medium", gold: null };
 const FALLBACKS = [process.env.MODEL_FALLBACK || "gemini-4-hydrogen", "gemini-flash-latest", "gemini-flash-lite-latest"];
 
 // Opens a streaming answer from Gemini.
-async function open(model, contents, key, level) {
+async function open(model, contents, key, level, sys = SYSTEM) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
   const cfg = { maxOutputTokens: 8192 };
   if (level) cfg.thinkingConfig = { thinkingLevel: level };
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, generationConfig: cfg }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: cfg }),
   });
 }
 
@@ -36,17 +36,17 @@ const CLAUDE = {
 };
 
 // Opens a streaming answer from Claude. Same message history, Claude's format.
-async function openClaude(model, contents, key) {
+async function openClaude(model, contents, key, sys = SYSTEM) {
   const messages = contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: c.parts[0].text }));
   return fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 4096, system: SYSTEM, messages, stream: true }),
+    body: JSON.stringify({ model, max_tokens: 4096, system: sys, messages, stream: true }),
   });
 }
 
 // Tries Claude (if set up), then the tier's Gemini model, then the Gemini fallbacks.
-async function connect(tier, contents, key) {
+async function connect(tier, contents, key, sys = SYSTEM) {
   const tries = [];
   const ck = process.env.ANTHROPIC_API_KEY;
   if (ck) tries.push({ kind: "claude", m: CLAUDE[tier] }, ...(tier !== "tin" ? [{ kind: "claude", m: CLAUDE.tin }] : []));
@@ -58,7 +58,7 @@ async function connect(tier, contents, key) {
   let last = 502;
   const log = [];
   const t0 = Date.now();
-  const go = (t) => (t.kind === "claude" ? openClaude(t.m, contents, ck) : open(t.m, contents, key, t.lvl))
+  const go = (t) => (t.kind === "claude" ? openClaude(t.m, contents, ck, sys) : open(t.m, contents, key, t.lvl, sys))
     .catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
   for (const t of tries) {
     if (Date.now() - t0 > 40000) break;
@@ -86,8 +86,8 @@ export default async function handler(req, res) {
 
   // When accounts are set up, only logged-in users can use the AI.
   const sbUrl = process.env.SUPABASE_URL, sbAnon = process.env.SUPABASE_ANON_KEY;
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (sbUrl && sbAnon) {
-    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const who = token
       ? await fetch(`${sbUrl}/auth/v1/user`, { headers: { apikey: sbAnon, Authorization: `Bearer ${token}` } }).catch(() => null)
       : null;
@@ -103,7 +103,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Send at least one user message" });
 
   const tier = MODELS[body.tier] ? body.tier : "iron";
-  const { r, status, model, kind, log } = await connect(tier, contents, key);
+  // Add what JobGoblin remembers about this student from earlier chats.
+  let sys = SYSTEM;
+  if (sbUrl && sbAnon && token) {
+    const mem = await fetch(`${sbUrl}/rest/v1/memories?select=notes`, { headers: { apikey: sbAnon, Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const notes = (mem[0]?.notes || "").trim();
+    if (notes) sys += `\n\nWhat you remember about this student from earlier chats (use it naturally when it helps; don't list it back unless asked):\n${notes}`;
+  }
+  const { r, status, model, kind, log } = await connect(tier, contents, key, sys);
   if (!r) {
     const detail = log.join(" | ");
     if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests", detail });
