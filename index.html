@@ -301,14 +301,17 @@ const PLAN_NAMES={free:'Free plan',plus:'Plus plan',pro:'Pro plan'};
 fetch('/api/config').then(r=>r.json()).then(c=>{cfg=c;drawPlan()}).catch(()=>{});
 function payUrl(plan){const l=cfg.plans&&cfg.plans[plan]&&cfg.plans[plan].link;if(!l||!me)return null;
  const u=new URL(l);u.searchParams.set('client_reference_id',plan+'_'+me.id);if(me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
+// paid students switch plans in Stripe's portal, so they never end up paying for two plans at once
+function manageUrl(){if(!cfg.manageLink)return null;const u=new URL(cfg.manageLink);if(me&&me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
+const planLink=id=>myPlan==='free'?payUrl(id):manageUrl();
 function planCards(only){const P=cfg.plans||{};
- const list=[['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&(!only||only.includes(id))&&payUrl(id));
+ const list=[['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&id!==myPlan&&(!only||only.includes(id))&&planLink(id));
  if(!list.length)return '';
  return `<div class="plans">`+list.map(([id,name,x])=>`<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
   <ul><li>Unlimited Tin and Iron messages</li><li>${x.gold5h} Gold messages, refilled every 5 hours</li><li>Cancel anytime</li></ul>
-  <a class="paybtn" href="${esc(payUrl(id))}" target="_blank" rel="noopener">Get ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`}
+  <a class="paybtn" href="${esc(planLink(id))}" target="_blank" rel="noopener">${myPlan==='free'?'Get':'Switch to'} ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`}
 function drawPlan(){$('#mePlan').textContent=PLAN_NAMES[myPlan]||'Free plan';const b=$('#upBtn');
- if(myPlan!=='free'){if(cfg.manageLink){b.dataset.go=cfg.manageLink;$('#upLabel').textContent='Manage plan';b.hidden=false}else b.hidden=true}
+ if(myPlan!=='free'){if(manageUrl()){b.dataset.go=manageUrl();$('#upLabel').textContent='Manage plan';b.hidden=false}else b.hidden=true}
  else{b.dataset.go='';$('#upLabel').textContent='Upgrade';b.hidden=!planCards()}}
 async function loadPlan(){if(!sb)return;const {data}=await sb.from('plans').select('plan').maybeSingle();myPlan=data&&PLAN_NAMES[data.plan]?data.plan:'free';drawPlan()}
 const when=iso=>{const d=new Date(iso);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(d.toDateString()!==new Date().toDateString()?' tomorrow':'')};
@@ -319,6 +322,8 @@ $('#upBtn').addEventListener('click',()=>{const b=$('#upBtn');sideOpen(false);
  if(b.dataset.go){window.open(b.dataset.go,'_blank','noopener');return}
  $('#planBody').innerHTML=planCards()||'<p>Plans aren\'t available yet.</p>';$('#planDlg').showModal()});
 $('#planClose').addEventListener('click',()=>$('#planDlg').close());
+// coming back from the Stripe portal tab after switching or cancelling
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)loadPlan()});
 // coming back from Stripe: check for the new plan a few times while Stripe tells our server
 if(new URLSearchParams(location.search).has('upgraded')){window.history.replaceState(null,'','/');let n=0;const t=setInterval(async()=>{n++;await loadPlan();if(myPlan!=='free'||n>10)clearInterval(t)},3000)}
 
