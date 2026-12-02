@@ -298,11 +298,18 @@ async function submit(){const t=input.value.trim();if(!t||busy)return;start();bu
    body:JSON.stringify({tier:model.id,messages:history.slice(-20)})});
   let r=await send();
   if(!r.ok&&r.status!==401&&r.status!==429&&!mine.signal.aborted){await new Promise(z=>setTimeout(z,800));r=await send()}
-  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!(r.headers.get('content-type')||'').startsWith('text/plain')){const j=await r.json().catch(()=>({}));
+   if(mine.signal.aborted)return;throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status})}
+  // show the answer as it streams in
+  const rd=r.body.getReader(),dec=new TextDecoder();let acc='',first=true;
+  for(;;){const {value,done}=await rd.read();if(done)break;if(mine.signal.aborted)return;
+   acc+=dec.decode(value,{stream:true});if(!acc.trim())continue;
+   txt.innerHTML=md(acc);
+   if(first){first=false;showMode(true);scroll.scrollTop=Math.max(0,scroll.scrollTop+m.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16)}
+  }
   if(mine.signal.aborted)return;
-  if(!r.ok||!j.text)throw Object.assign(new Error(j.error||'failed'),{code:j.code||r.status});
-  showMode(true);txt.innerHTML=md(j.text);history.push({role:'assistant',content:j.text});
-  scroll.scrollTop=Math.max(0,scroll.scrollTop+m.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16);
+  if(!acc.trim())throw Object.assign(new Error('empty'),{code:502});
+  history.push({role:'assistant',content:acc.trim()});
  }catch(e){
   if(mine.signal.aborted)return;history.pop();
   if(e.code==='login'){location.replace('/login.html');return}

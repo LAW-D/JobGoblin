@@ -11,20 +11,30 @@ const MODELS = {
   gold: process.env.MODEL_HIGH || "gemini-pro-latest",
 };
 
-async function ask(model, contents, key) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const r = await fetch(url, {
+// Opens a streaming answer from Gemini. "fast" asks the model to think less, so replies start sooner.
+async function open(model, contents, key, fast) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+  const cfg = { maxOutputTokens: 4096 };
+  if (fast) cfg.thinkingConfig = { thinkingLevel: "low" };
+  return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents,
-      generationConfig: { maxOutputTokens: 4096 },
-    }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, generationConfig: cfg }),
   });
-  const j = await r.json().catch(() => ({}));
-  const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-  return { status: r.status, text };
+}
+
+// Tries the model (and a fallback) until Gemini accepts the request. Returns the open stream or the last status.
+async function connect(model, contents, key, fast) {
+  const tries = [[model, fast], [model, false]];
+  if (model !== MODELS.iron) tries.push([MODELS.iron, true], [MODELS.iron, false]);
+  let last = 502;
+  for (const [m, f] of tries) {
+    const r = await open(m, contents, key, f).catch(() => null);
+    if (r && r.ok && r.body) return { r };
+    last = r ? r.status : 502;
+    if (last === 429) break;
+  }
+  return { status: last };
 }
 
 export default async function handler(req, res) {
@@ -53,17 +63,33 @@ export default async function handler(req, res) {
   if (!contents.length || contents[contents.length - 1].role !== "user")
     return res.status(400).json({ error: "Send at least one user message" });
 
-  try {
-    const model = MODELS[body.tier] || MODELS.iron;
-    let out = await ask(model, contents, key);
-    // A busy model or an empty answer: try the same model once more.
-    if (!out.text && out.status !== 429) out = await ask(model, contents, key);
-    // If the chosen tier is busy or not on the free plan, fall back to the Medium model once.
-    if (!out.text && model !== MODELS.iron) out = await ask(MODELS.iron, contents, key);
-    if (out.status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests" });
-    if (!out.text) return res.status(502).json({ error: "The AI did not answer" });
-    return res.status(200).json({ text: out.text });
-  } catch (e) {
-    return res.status(500).json({ error: "Could not reach the AI" });
+  const tier = MODELS[body.tier] ? body.tier : "iron";
+  const { r, status } = await connect(MODELS[tier], contents, key, tier !== "gold");
+  if (!r) {
+    if (status === 429) return res.status(429).json({ code: "rate_limited", error: "Too many requests" });
+    return res.status(502).json({ error: "The AI did not answer" });
   }
+
+  // Send the answer to the browser word by word as Gemini writes it.
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        try {
+          const j = JSON.parse(line.slice(5));
+          const t = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+          if (t) res.write(t);
+        } catch {}
+      }
+    }
+  } catch {}
+  res.end();
 }
