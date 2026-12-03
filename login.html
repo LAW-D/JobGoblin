@@ -12,6 +12,7 @@
 --mute:light-dark(#5f665a,#a3ab9c);--line:light-dark(#dcd9cd,#363b31);--brand:light-dark(#2f6b3a,#7cc489);
 --brand-ink:light-dark(#ffffff,#0f1a10);--soft:light-dark(#e6efe3,#26321f);--bad:light-dark(#b3261e,#f2a69f);--gold:#d9a521}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -44,6 +45,7 @@ input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mi
 .go:disabled{opacity:.6;cursor:default}
 .link{border:0;background:none;color:var(--brand);font-size:14px;font-weight:600;cursor:pointer;padding:6px 0;justify-self:start}
 .msg{border-radius:12px;padding:12px 14px;font-size:14px}
+.alt{display:flex;flex-wrap:wrap;gap:4px 18px}
 .msg.err{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
 .msg.ok{background:var(--soft);color:var(--brand)}
 .foot{margin-top:22px;font-size:13px;color:var(--mute);text-align:center}
@@ -72,13 +74,13 @@ input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mi
   <h2 id="title">Create your account</h2>
   <p class="sub" id="sub">It's free and takes about 30 seconds.</p>
   <form id="form" novalidate>
-   <label id="nameRow">Name<input id="name" autocomplete="name" placeholder="Your first and last name"></label>
-   <label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+   <label id="emailRow">Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
    <label id="pwRow">Password <span class="hint" id="pwHint">At least 8 characters</span>
     <span class="field"><input id="pw" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="peek" id="peek" aria-label="Show password">Show</button></span>
    </label>
    <div class="msg" id="msg" role="status" hidden></div>
    <button class="go" id="go" type="submit">Create account</button>
+   <div class="alt" id="alt" hidden></div>
    <button class="link" id="forgot" type="button" hidden>Forgot your password?</button>
   </form>
   <p class="foot">By signing up you agree to use JobGoblin kindly. Never share private info like passwords in chat.</p>
@@ -87,57 +89,96 @@ input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mi
 <script>
 {
 const $=s=>document.querySelector(s);
-let mode='signup',sb=null;const recovering=/type=recovery/.test(location.hash);
+let mode='signup',sb=null,wait=0,timer=null;
+const recovering=/type=recovery/.test(location.hash);
+// Supabase sends people back here with an error in the address when a confirmation link has expired or was already used.
+const hp=new URLSearchParams(location.hash.replace(/^#/,''));
+const linkError=hp.get('error_code')||hp.get('error');
+if(linkError)history.replaceState(null,'',location.pathname);
+const back=()=>location.origin+'/login.html';
+const pending=v=>{try{if(v===undefined)return localStorage.getItem('jg-pending-email')||'';v?localStorage.setItem('jg-pending-email',v):localStorage.removeItem('jg-pending-email')}catch(e){return ''}};
 const say=(t,ok)=>{const m=$('#msg');m.hidden=!t;m.textContent=t||'';m.className='msg '+(ok?'ok':'err')};
-function setMode(m){mode=m;const su=m==='signup',re=m==='reset',np=m==='newpw';
- $('#tSignup').setAttribute('aria-selected',su);$('#tLogin').setAttribute('aria-selected',!su);
- $('#title').textContent=su?'Create your account':re?'Reset your password':np?'Choose a new password':'Welcome back';
- $('#sub').textContent=su?"It's free and takes about 30 seconds.":re?"We'll email you a link to set a new password.":np?'Pick something you haven\'t used before.':'Log in to keep chatting with JobGoblin.';
- $('#email').closest('label').hidden=np;document.querySelector('.tabs').hidden=np;
- $('#nameRow').hidden=!su;$('#pwRow').hidden=re;$('#pwHint').hidden=!su;$('#forgot').hidden=m!=='login';
- $('#pw').autocomplete=su||np?'new-password':'current-password';$('#pwHint').hidden=!(su||np);
- $('#go').textContent=su?'Create account':re?'Send reset link':np?'Save new password':'Log in';say('')}
+const TEXT={
+ signup:['Create your account',"It's free and takes about 30 seconds.",'Create account'],
+ login:['Welcome back','Log in to keep going with JobGoblin.','Log in'],
+ reset:['Reset your password',"We'll email you a link to set a new password.",'Send reset link'],
+ newpw:['Choose a new password',"Pick something you haven't used before.",'Save new password'],
+ check:['Check your email','','Resend email'],
+ expired:['That link expired',"Confirmation links work once and expire after an hour. If you already clicked one, just log in. Otherwise, we'll send you a new link.",'Send a new link']};
+function setMode(m){mode=m;const [title,sub,go]=TEXT[m];
+ $('#tSignup').setAttribute('aria-selected',m==='signup');$('#tLogin').setAttribute('aria-selected',m==='login');
+ document.querySelector('.tabs').hidden=!['signup','login'].includes(m);
+ $('#title').textContent=title;$('#sub').textContent=sub;
+ if(m==='check'){const e=$('#email').value.trim();$('#sub').innerHTML='';$('#sub').append('We sent a link to ',Object.assign(document.createElement('b'),{textContent:e}),'. Click it to finish making your account. It can take a minute, so check your spam folder too.')}
+ $('#emailRow').hidden=m==='newpw'||m==='check';$('#pwRow').hidden=['reset','check','expired'].includes(m);
+ $('#pwHint').hidden=!(m==='signup'||m==='newpw');$('#forgot').hidden=m!=='login';
+ $('#pw').autocomplete=m==='signup'||m==='newpw'?'new-password':'current-password';
+ $('#go').textContent=go;say('');
+ const alt=$('#alt');alt.hidden=!['check','expired'].includes(m);
+ alt.innerHTML=m==='check'?'<button class="link" type="button" data-to="login">I clicked it. Log me in</button><button class="link" type="button" data-to="signup">Use a different email</button>'
+  :m==='expired'?'<button class="link" type="button" data-to="login">Log in instead</button>':'';
+ tick()}
 $('#tSignup').addEventListener('click',()=>setMode('signup'));
 $('#tLogin').addEventListener('click',()=>setMode('login'));
 $('#forgot').addEventListener('click',()=>setMode('reset'));
+$('#alt').addEventListener('click',e=>{const b=e.target.closest('[data-to]');if(b)setMode(b.dataset.to)});
 $('#peek').addEventListener('click',()=>{const p=$('#pw'),show=p.type==='password';p.type=show?'text':'password';$('#peek').textContent=show?'Hide':'Show';$('#peek').setAttribute('aria-label',show?'Hide password':'Show password')});
-if(recovering)setMode('newpw');else if(location.hash==='#login')setMode('login');
+// a short wait between resends, so nobody floods an inbox
+function tick(){clearInterval(timer);const go=$('#go');
+ if(!['check','expired'].includes(mode)||wait<=0){go.disabled=false;if(TEXT[mode])go.textContent=TEXT[mode][2];return}
+ const draw=()=>{if(wait<=0){clearInterval(timer);go.disabled=false;go.textContent=TEXT[mode][2];return}go.disabled=true;go.textContent=`Resend in ${wait}s`;wait--};
+ draw();timer=setInterval(draw,1000)}
+if(pending())$('#email').value=pending();
+if(recovering)setMode('newpw');else if(linkError)setMode('expired');else if(location.hash==='#login')setMode('login');else setMode('signup');
 
 (async()=>{sb=await window.jgAuth;
- if(!sb){say("Accounts aren't switched on for this site yet. You can still use JobGoblin as a guest.");$('#go').disabled=true;return}
- const {data}=await sb.auth.getSession();if(data.session&&!recovering)location.replace('/');
+ if(!sb){say("Accounts aren't switched on for this site yet.");$('#go').disabled=true;return}
+ const {data}=await sb.auth.getSession();if(data.session&&!recovering){pending(null);location.replace('/')}
 })();
 
-const nice=e=>{const t=(e&&e.message)||'';
+const nice=e=>{const t=(e&&e.message)||'',c=(e&&e.code)||'';
  if(/invalid login/i.test(t))return 'That email and password don\'t match. Try again, or reset your password.';
  if(/already registered|already exists/i.test(t))return 'There\'s already an account with that email. Try logging in.';
- if(/confirm/i.test(t))return 'Check your email and click the confirmation link first.';
+ if(c==='email_address_not_authorized'||/not authorized/i.test(t))return 'JobGoblin can\'t send email to that address yet. Ask the site owner to finish setting up email.';
+ if(c==='over_email_send_rate_limit'||/email rate limit/i.test(t))return 'Too many emails went out just now. Wait a few minutes and try again.';
+ if(/security purposes|after \d+ seconds/i.test(t))return 'Wait a minute before asking for another email.';
  if(/rate|too many/i.test(t))return 'Too many tries. Wait a minute and try again.';
  return t||'Something went wrong. Try again.'};
+async function resend(email){
+ const {error}=await sb.auth.resend({type:'signup',email,options:{emailRedirectTo:back()}});if(error)throw error;
+ pending(email);wait=60;tick()}
 
 $('#form').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
- const email=$('#email').value.trim(),pw=$('#pw').value,name=$('#name').value.trim();
- if(mode!=='newpw'&&!/^\S+@\S+\.\S+$/.test(email))return say('Enter a real email address.');
- if(mode!=='reset'&&pw.length<8)return say('Your password needs at least 8 characters.');
- if(mode==='signup'&&!name)return say('Tell us your name.');
- const go=$('#go');go.disabled=true;say('');
+ const email=$('#email').value.trim(),pw=$('#pw').value;
+ if(!['newpw','check'].includes(mode)&&!/^\S+@\S+\.\S+$/.test(email))return say('Enter a real email address.');
+ if(['signup','login','newpw'].includes(mode)&&pw.length<8)return say('Your password needs at least 8 characters.');
+ const go=$('#go');go.disabled=true;say('');let keep=false;
  try{
   if(mode==='signup'){
-   const {data,error}=await sb.auth.signUp({email,password:pw,options:{data:{name},emailRedirectTo:location.origin+'/'}});
+   const {data,error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:back()}});
    if(error)throw error;
-   if(data.session)return location.replace('/');
-   say('Almost done! We sent a confirmation link to '+email+'. Click it, then log in.',true);setTimeout(()=>{setMode('login');say('Confirmed your email? Log in here.',true)},4000);
+   if(data.session){pending(null);return location.replace('/')}
+   // Supabase hides whether an email is already taken: an account that exists comes back with no identities.
+   if(data.user&&Array.isArray(data.user.identities)&&!data.user.identities.length){setMode('login');say('There\'s already an account with that email. Log in, or reset your password.');return}
+   pending(email);setMode('check');wait=60;keep=true;tick();
+  }else if(mode==='check'||mode==='expired'){
+   await resend(mode==='check'?($('#email').value.trim()):email);keep=true;
+   if(mode==='expired'){setMode('check')}
+   say('Sent! Look for the newest email from JobGoblin.',true);
   }else if(mode==='login'){
-   const {error}=await sb.auth.signInWithPassword({email,password:pw});if(error)throw error;
-   location.replace('/');
+   const {error}=await sb.auth.signInWithPassword({email,password:pw});
+   if(error&&(error.code==='email_not_confirmed'||/not confirmed/i.test(error.message))){
+    pending(email);setMode('check');say('You still need to confirm your email. Click the link we sent, or resend it.');return}
+   if(error)throw error;
+   pending(null);location.replace('/');
   }else if(mode==='newpw'){
    const {error}=await sb.auth.updateUser({password:pw});if(error)throw error;
    say('Password saved! Taking you to JobGoblin…',true);setTimeout(()=>location.replace('/'),1200);
   }else{
-   const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/login.html'});if(error)throw error;
+   const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:back()});if(error)throw error;
    say('If that email has an account, a reset link is on its way.',true);
   }
- }catch(err){say(nice(err))}finally{go.disabled=false}
+ }catch(err){say(nice(err))}finally{if(!keep||wait<=0)go.disabled=false;tick()}
 });
 }
 </script>

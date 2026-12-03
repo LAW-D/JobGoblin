@@ -1,15 +1,11 @@
-import { originOk, useCredit, scrub, parseBody } from "./_guard.js";
+import { useCredit, scrub, parseBody, student, MODELS, profileNote } from "./_guard.js";
 // JobGoblin's brain. This runs on Vercel's server, so the AI key never reaches the browser.
 // Uses Claude: set ANTHROPIC_API_KEY in Vercel (Project → Settings → Environment Variables).
+// It also saves each message and reply to the student's chat, so nothing is lost if they leave mid-answer.
 
-const SYSTEM = `You are JobGoblin, a friendly, slightly mischievous AI career assistant built for high school and college students. You help with finding jobs and internships, resumes, cover letters, interview practice, workplace questions and career planning. Be warm, encouraging and practical. Keep answers short and easy to scan: a sentence or two, then short bullet points if useful. Use plain text with "- " for bullets and **bold** sparingly. No headings, no tables. If a question has nothing to do with jobs or careers, help briefly and then steer back to career help. Students often write in slang; understand it and reply in a relaxed, friendly tone, but keep your own language clean and respectful. Never claim to be another assistant.`;
-
-// Claude model for each intelligence level. You can override them in Vercel with CLAUDE_LOW, CLAUDE_MEDIUM, CLAUDE_HIGH.
-const MODELS = {
-  tin: process.env.CLAUDE_LOW || "claude-haiku-5-5",
-  iron: process.env.CLAUDE_MEDIUM || "claude-sonnet-5-5",
-  gold: process.env.CLAUDE_HIGH || "claude-opus-5-5",
-};
+const SYSTEM = `You are JobGoblin, a friendly, slightly mischievous AI career assistant built for high school and college students. You help with finding jobs and internships, resumes, cover letters, interview practice, workplace questions and career planning. Be warm, encouraging and practical. Keep answers short and easy to scan: a sentence or two, then short bullet points if useful. Use plain text with "- " for bullets and **bold** sparingly. No headings, no tables. If a question has nothing to do with jobs or careers, help briefly and then steer back to career help. Students often write in slang; understand it and reply in a relaxed, friendly tone, but keep your own language clean and respectful. Never claim to be another assistant.
+Files the student attaches arrive inside <attachment name="..."> tags; read them carefully and refer to them by name.
+JobGoblin's website also has a resume builder and a cover letter builder that make polished PDF and Word files, plus a dashboard for tracking jobs. When a student wants a finished resume or cover letter, help with the content here and mention they can open the builder from their dashboard.`;
 
 // Opens a streaming answer from Claude.
 function open(model, messages, key, sys) {
@@ -42,48 +38,46 @@ async function connect(tier, messages, key, sys) {
   return { status: last, log };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default async function handler(req, res) {
   const key = process.env.ANTHROPIC_API_KEY;
-
-  // The page calls GET once on load to see whether the AI is set up.
-  if (req.method === "GET") return res.status(200).json({ ready: !!key });
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
-  if (!originOk(req)) return res.status(403).json({ error: "Not allowed" });
   if (!key) return res.status(500).json({ code: "no_key", error: "ANTHROPIC_API_KEY is not set" });
 
   // Only logged-in students can use the AI. If accounts aren't configured, the AI stays off (fail closed).
-  const sbUrl = process.env.SUPABASE_URL, sbAnon = process.env.SUPABASE_ANON_KEY;
-  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  if (!sbUrl || !sbAnon) return res.status(503).json({ error: "Accounts are not set up" });
-  const who = token
-    ? await fetch(`${sbUrl}/auth/v1/user`, { headers: { apikey: sbAnon, Authorization: `Bearer ${token}` } }).catch(() => null)
-    : null;
-  if (!who || !who.ok) return res.status(401).json({ code: "login", error: "Please log in" });
+  const who = await student(req, res);
+  if (!who) return;
+  const { token, h, sbUrl, sbAnon } = who;
 
-  const body = parseBody(req);
+  const body = parseBody(req, 400000);
   if (!body) return res.status(400).json({ error: "Bad request" });
-  const msgs = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
-  const messages = msgs
+  // Keep the last 20 messages. Messages with attachments can be long; older ones are dropped first if it's all too big.
+  const messages = (Array.isArray(body.messages) ? body.messages.slice(-20) : [])
     .filter((m) => m && typeof m.content === "string" && m.content.trim())
-    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content.slice(0, 4000) }));
+    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content.slice(0, 30000) }));
+  while (messages.length > 1 && messages.reduce((s, m) => s + m.content.length, 0) > 120000) messages.shift();
   while (messages.length && messages[0].role !== "user") messages.shift(); // Claude needs the first message to be the student's
   if (!messages.length || messages[messages.length - 1].role !== "user")
     return res.status(400).json({ error: "Send at least one user message" });
 
   const tier = MODELS[body.tier] ? body.tier : "iron";
+  const convId = typeof body.conversationId === "string" && UUID.test(body.conversationId) ? body.conversationId : null;
 
   // Per-student limits so nobody can burn through your API credits.
   const limited = await useCredit(sbUrl, sbAnon, token, tier);
   if (limited) return res.status(429).json(limited);
 
-  // Add what JobGoblin remembers about this student from earlier chats.
-  let sys = SYSTEM;
-  {
-    const mem = await fetch(`${sbUrl}/rest/v1/memories?select=notes`, { headers: { apikey: sbAnon, Authorization: `Bearer ${token}` } })
-      .then((r) => (r.ok ? r.json() : [])).catch(() => []);
-    const notes = (mem[0]?.notes || "").trim();
-    if (notes) sys += `\n\nWhat you remember about this student from earlier chats (use it naturally when it helps; don't list it back unless asked):\n${notes}`;
-  }
+  // Background for the AI: today's date, the student's setup answers, and what JobGoblin remembers from earlier chats.
+  const [profile, mem] = await Promise.all([
+    profileNote(sbUrl, h),
+    fetch(`${sbUrl}/rest/v1/memories?select=notes`, { headers: h }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+  ]);
+  let sys = SYSTEM + `\n\nToday is ${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "America/New_York" })}.`;
+  if (profile) sys += `\n\nWhat the student told JobGoblin when they set up their account (use it to tailor advice):\n${profile}`;
+  const notes = (mem[0]?.notes || "").trim();
+  if (notes) sys += `\n\nWhat you remember about this student from earlier chats (use it naturally when it helps; don't list it back unless asked):\n${notes}`;
+
   const { r, status, model, log } = await connect(tier, messages, key, sys);
   if (!r) {
     const detail = scrub(log.join(" | "));
@@ -91,10 +85,19 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "The AI did not answer", detail });
   }
 
+  // Save the student's message now, so it's kept even if they leave before the answer finishes.
+  const save = (rows) => fetch(`${sbUrl}/rest/v1/messages`, {
+    method: "POST", headers: { ...h, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(rows),
+  }).then((x) => { if (!x.ok) x.text().then((t) => console.error("save message:", x.status, scrub(t).slice(0, 160))); }).catch(() => {});
+  const savedQuestion = convId ? save([{ conversation_id: convId, role: "user", content: messages[messages.length - 1].content }]) : null;
+
   // Send the answer to the browser word by word as the AI writes it.
+  // If the student closes the page, keep going anyway so the full reply still gets saved.
+  if (typeof res.on === "function") res.on("error", () => {});
+  const out = (t) => { if (!res.destroyed && !res.writableEnded) { try { res.write(t); } catch {} } };
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   const reader = r.body.getReader(), dec = new TextDecoder();
-  let buf = "", sent = 0, finish = "";
+  let buf = "", answer = "", finish = "";
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -109,14 +112,22 @@ export default async function handler(req, res) {
           const t = j.type === "content_block_delta" && j.delta?.type === "text_delta" ? j.delta.text : "";
           if (j.type === "message_delta") finish = j.delta?.stop_reason || finish;
           if (j.type === "error") finish = j.error?.message || "error";
-          if (t) { res.write(t); sent += t.length; }
+          if (t) { out(t); answer += t; }
         } catch {}
       }
     }
   } catch (e) { finish = finish || "stream error " + e; }
-  if (!sent) {
+  if (!answer) {
     console.error("JobGoblin empty answer from", model, finish);
-    res.write(scrub(`\u0000${model} sent no text (${finish || "no reason given"})`));
+    out(scrub(`\u0000${model} sent no text (${finish || "no reason given"})`));
+  } else if (convId) {
+    await savedQuestion;
+    await Promise.all([
+      save([{ conversation_id: convId, role: "assistant", content: answer.trim() }]),
+      fetch(`${sbUrl}/rest/v1/conversations?id=eq.${convId}`, {
+        method: "PATCH", headers: { ...h, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ updated_at: new Date().toISOString() }),
+      }).catch(() => {}),
+    ]);
   }
-  res.end();
+  if (!res.destroyed && !res.writableEnded) res.end();
 }

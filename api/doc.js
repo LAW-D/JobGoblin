@@ -1,0 +1,212 @@
+import { useCredit, parseBody, student, claude, MODELS, profileNote } from "./_guard.js";
+// The AI behind the resume and cover letter builder.
+//   mode "import": turn an uploaded resume (PDF, photo, or text from a Word file) into an editable resume.
+//   mode "assist": chat with JobGoblin about a resume or cover letter; it edits the document directly.
+//   mode "todos":  suggest a few concrete things the student can work on next.
+
+// ---------- document shapes (the server always cleans what the AI returns) ----------
+const S = (v, max = 300) => (typeof v === "string" ? v.replace(/\u0000/g, "").replace(/[ \t]+\n/g, "\n").trim().slice(0, max) : "");
+const L = (v, f, max) => (Array.isArray(v) ? v.map(f).filter((x) => x && (typeof x !== "object" || Object.values(x).some((y) => (Array.isArray(y) ? y.length : y)))).slice(0, max) : []);
+const SECTIONS = ["summary", "experience", "education", "projects", "skills", "extras"];
+const TEMPLATES = ["classic", "modern", "compact"];
+
+export function cleanResume(c = {}) {
+  const order = L(c.order, (x) => (SECTIONS.includes(x) ? x : ""), 6);
+  return {
+    template: TEMPLATES.includes(c.template) ? c.template : "classic",
+    name: S(c.name, 100), headline: S(c.headline, 160), email: S(c.email, 120), phone: S(c.phone, 40), location: S(c.location, 100),
+    links: L(c.links, (x) => S(x, 200), 4),
+    summary: S(c.summary, 800),
+    experience: L(c.experience, (e) => e && ({ title: S(e.title, 120), org: S(e.org, 120), location: S(e.location, 100), start: S(e.start, 30), end: S(e.end, 30), bullets: L(e.bullets, (b) => S(b, 300), 8) }), 12),
+    education: L(c.education, (e) => e && ({ school: S(e.school, 140), degree: S(e.degree, 160), location: S(e.location, 100), start: S(e.start, 30), end: S(e.end, 30), details: L(e.details, (b) => S(b, 300), 6) }), 6),
+    projects: L(c.projects, (e) => e && ({ name: S(e.name, 120), role: S(e.role, 120), start: S(e.start, 30), end: S(e.end, 30), bullets: L(e.bullets, (b) => S(b, 300), 6) }), 8),
+    skills: L(c.skills, (x) => S(x, 60), 40),
+    extras: L(c.extras, (e) => e && ({ label: S(e.label, 60), items: L(e.items, (b) => S(b, 300), 10) }), 6),
+    order: [...new Set([...order, ...SECTIONS])],
+  };
+}
+
+export function cleanLetter(c = {}) {
+  const r = c.recipient || {};
+  return {
+    template: TEMPLATES.includes(c.template) ? c.template : "classic",
+    name: S(c.name, 100), email: S(c.email, 120), phone: S(c.phone, 40), location: S(c.location, 100),
+    date: S(c.date, 40),
+    recipient: { name: S(r.name, 100), title: S(r.title, 100), company: S(r.company, 120), address: S(r.address, 200) },
+    greeting: S(c.greeting, 120),
+    paragraphs: L(c.paragraphs, (p) => S(p, 1500), 8),
+    closing: S(c.closing, 60),
+  };
+}
+
+const str = { type: "string" }, strs = { type: "array", items: str };
+const RESUME_FIELDS = {
+  name: str, headline: { type: "string", description: "Optional short line under the name, e.g. 'Rising senior looking for a summer job'" },
+  email: str, phone: str, location: { type: "string", description: "City and state only" }, links: { ...strs, description: "LinkedIn, portfolio, etc." },
+  summary: { type: "string", description: "Optional, 1-3 lines" },
+  experience: { type: "array", description: "Jobs, volunteering, leadership, clubs, sports, babysitting, etc.", items: { type: "object", properties: { title: str, org: str, location: str, start: str, end: str, bullets: strs }, required: ["title", "org", "bullets"] } },
+  education: { type: "array", items: { type: "object", properties: { school: str, degree: { type: "string", description: "e.g. 'High School Diploma, expected May 2027' or 'B.S. Computer Science'" }, location: str, start: str, end: str, details: { ...strs, description: "GPA, honors, relevant courses, activities" } }, required: ["school"] } },
+  projects: { type: "array", items: { type: "object", properties: { name: str, role: str, start: str, end: str, bullets: strs }, required: ["name"] } },
+  skills: strs,
+  extras: { type: "array", description: "Other sections like Awards, Certifications, Languages", items: { type: "object", properties: { label: str, items: strs }, required: ["label", "items"] } },
+  order: { type: "array", items: { type: "string", enum: SECTIONS }, description: "Section order" },
+};
+const LETTER_FIELDS = {
+  name: str, email: str, phone: str, location: str, date: str,
+  recipient: { type: "object", properties: { name: str, title: str, company: str, address: str } },
+  greeting: { type: "string", description: "e.g. 'Dear Hiring Manager,'" },
+  paragraphs: { ...strs, description: "The body of the letter, one string per paragraph" },
+  closing: { type: "string", description: "e.g. 'Sincerely,'" },
+};
+const NOTE = { type: "string", description: "A few words for the version history, like 'Stronger bullets for the Publix job'" };
+const TOOLS = {
+  resume: { name: "update_resume", description: "Change the student's resume. Include only the fields you change, each one in full; fields you leave out stay the same.", input_schema: { type: "object", properties: { ...RESUME_FIELDS, note: NOTE }, required: ["note"] } },
+  cover_letter: { name: "update_letter", description: "Change the student's cover letter. Include only the fields you change, each one in full; fields you leave out stay the same.", input_schema: { type: "object", properties: { ...LETTER_FIELDS, note: NOTE }, required: ["note"] } },
+};
+
+const RESUME_RULES = `You are JobGoblin's resume editor. You're working with a high school or college student inside a live resume builder: their resume updates on screen as you edit it.
+
+How to work:
+- To change the resume, call update_resume with only the fields you change, each one in full. Then reply in one or two short sentences saying what you changed. Don't paste the resume back.
+- If the student asks a question, or you need facts you don't have (what they actually did, dates, numbers), reply with a short question instead of editing. Ask at most two questions at a time.
+- If the resume is empty, interview the student one step at a time (start with school, then jobs or activities), filling in the resume as you learn things.
+
+What makes a strong student resume:
+- Truthful. Never invent jobs, schools, awards, dates, numbers or skills. Use only what the student told you or what's already on the resume. If a number would make a bullet stronger, ask for it.
+- Bullets start with a strong verb (past tense for past roles, present tense for current ones), show results, and fit on one or two lines. No "I", "my", "responsible for" or filler.
+- School clubs, sports, volunteering, babysitting, tutoring, family business help and personal projects all count as experience.
+- One page: 3-5 bullets for recent roles, fewer for older ones. A summary is optional for students; keep it under 3 lines.
+- Skills are short items like "Customer service", "Excel" or "Bilingual (English and Spanish)", not sentences.
+- Dates look like "Jun 2025" and "Present", the same way everywhere.
+- Use "order" to arrange sections. Put education first when the student has little work experience.`;
+
+const LETTER_RULES = `You are JobGoblin's cover letter writer. You're working with a high school or college student inside a live cover letter builder: their letter updates on screen as you edit it.
+
+How to work:
+- To change the letter, call update_letter with only the fields you change, each one in full. Then reply in one or two short sentences saying what you changed. Don't paste the letter back.
+- If you need facts you don't have (the role, the company, why they want it), reply with a short question instead of editing. Ask at most two questions at a time.
+
+What makes a strong student cover letter:
+- 3-4 short paragraphs, 200-320 words in total.
+- The opening names the exact role and one specific reason the student wants it at this company.
+- The middle connects two concrete things from their resume or life to what the job asks for.
+- The close thanks the reader, asks for an interview, and mentions availability if it matters (like summer or weekends).
+- It sounds like a real, confident student. Avoid template phrases like "I am writing to express my interest", "esteemed", "passionate", "dynamic" or "synergy".
+- Truthful: use only experience from the student's resume or what they told you.
+- Greeting: "Dear <name>," when the hiring manager's name is known, otherwise "Dear Hiring Manager,". Closing: "Sincerely," unless the student wants something else.`;
+
+const IMPORT_RULES = `Turn this resume into structured data for a resume builder by calling save_resume.
+Copy the student's wording exactly: don't improve, shorten, reorder bullets, or invent anything. Each bullet point becomes its own item. Leave out anything that isn't there. Keep the sections in the order they appear.`;
+
+const TODO_RULES = `Suggest 4 specific things this student can do in the next two weeks to get closer to the jobs they want, by calling suggest_steps.
+Each item is an action they can finish, starts with a verb, and is under 12 words. Base them on their profile, jobs and resume. Be concrete ("Ask Ms. Lopez to be a reference" is better than "Network more"). Don't repeat anything already on their list.`;
+
+const ok = (res, x) => res.status(200).json(x);
+const fail = (res, e, msg) => res.status([429, 500, 502, 503].includes(e.status) ? e.status : 502).json({ code: e.code, error: msg, detail: e.detail });
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
+  const who = await student(req, res);
+  if (!who) return;
+  const { sbUrl, sbAnon, token, h } = who;
+  const body = parseBody(req, 4400000);
+  if (!body) return res.status(413).json({ error: "That's too big for JobGoblin to read. Try a smaller file." });
+
+  // ---------- import an uploaded resume ----------
+  if (body.mode === "import") {
+    let part;
+    if (typeof body.text === "string" && body.text.trim()) part = { type: "text", text: `Resume text:\n\n${body.text.slice(0, 30000)}` };
+    else if (body.file && ["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(body.file.type) && typeof body.file.data === "string")
+      part = body.file.type === "application/pdf"
+        ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: body.file.data } }
+        : { type: "image", source: { type: "base64", media_type: body.file.type, data: body.file.data } };
+    else return res.status(400).json({ error: "Upload a PDF, Word file or photo of your resume." });
+    const limited = await useCredit(sbUrl, sbAnon, token, "file");
+    if (limited) return res.status(429).json(limited);
+    try {
+      const j = await claude({
+        model: MODELS.tin, max_tokens: 8000, system: IMPORT_RULES,
+        tools: [{ name: "save_resume", description: "Save the resume as structured data.", input_schema: { type: "object", properties: RESUME_FIELDS, required: ["name"] } }],
+        tool_choice: { type: "tool", name: "save_resume" },
+        messages: [{ role: "user", content: [part, { type: "text", text: "Save this resume." }] }],
+      });
+      const use = (j.content || []).find((c) => c.type === "tool_use");
+      if (!use) throw Object.assign(new Error("no resume"), { status: 502 });
+      const content = cleanResume(use.input);
+      if (!content.name && !content.experience.length && !content.education.length) return res.status(422).json({ error: "JobGoblin couldn't find a resume in that file." });
+      return ok(res, { content });
+    } catch (e) { return fail(res, e, "JobGoblin couldn't read that resume. Try again, or start one from scratch."); }
+  }
+
+  // ---------- suggest things to work on ----------
+  if (body.mode === "todos") {
+    const limited = await useCredit(sbUrl, sbAnon, token, "iron");
+    if (limited) return res.status(429).json(limited);
+    const get = (path) => fetch(`${sbUrl}/rest/v1/${path}`, { headers: h }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const [profile, jobs, docs, prof] = await Promise.all([
+      profileNote(sbUrl, h),
+      get("jobs?select=title,company,status&order=updated_at.desc&limit=12"),
+      get("documents?select=content&kind=eq.resume&order=updated_at.desc&limit=1"),
+      get("profiles?select=todos"),
+    ]);
+    const have = (prof[0]?.todos || []).map((t) => t && t.text).filter(Boolean);
+    const r = docs[0]?.content ? cleanResume(docs[0].content) : null;
+    const facts = [
+      profile || "No setup answers yet.",
+      jobs.length ? "Jobs they're tracking:\n" + jobs.map((j) => `- ${j.title}${j.company ? " at " + j.company : ""} (${j.status})`).join("\n") : "No jobs saved yet.",
+      r ? `Resume: ${r.experience.length} experience entries (${r.experience.map((e) => e.title).join(", ").slice(0, 300)}), skills: ${r.skills.join(", ").slice(0, 300) || "none listed"}.` : "No resume yet.",
+      have.length ? "Already on their list:\n" + have.map((t) => "- " + t).join("\n") : "",
+    ].filter(Boolean).join("\n\n");
+    try {
+      const j = await claude({
+        model: MODELS.iron, max_tokens: 800, system: TODO_RULES,
+        tools: [{ name: "suggest_steps", description: "Give the suggestions.", input_schema: { type: "object", properties: { items: strs }, required: ["items"] } }],
+        tool_choice: { type: "tool", name: "suggest_steps" },
+        messages: [{ role: "user", content: facts }],
+      });
+      const use = (j.content || []).find((c) => c.type === "tool_use");
+      const items = L(use?.input?.items, (x) => S(x, 140), 5).filter((x) => !have.some((y) => y.toLowerCase() === x.toLowerCase()));
+      return ok(res, { items });
+    } catch (e) { return fail(res, e, "JobGoblin couldn't come up with suggestions right now. Try again in a minute."); }
+  }
+
+  // ---------- edit a resume or cover letter together ----------
+  if (body.mode === "assist") {
+    const kind = body.kind === "cover_letter" ? "cover_letter" : "resume";
+    const clean = kind === "resume" ? cleanResume : cleanLetter;
+    const current = clean(body.content || {});
+    const thread = (Array.isArray(body.messages) ? body.messages.slice(-12) : [])
+      .filter((m) => m && typeof m.content === "string" && m.content.trim())
+      .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content.slice(0, 6000) }));
+    while (thread.length && thread[0].role !== "user") thread.shift();
+    // Claude needs user and assistant turns to alternate
+    const messages = thread.reduce((a, m) => (a.length && a[a.length - 1].role === m.role ? (a[a.length - 1].content += "\n\n" + m.content, a) : [...a, { ...m }]), []);
+    if (!messages.length || messages[messages.length - 1].role !== "user") return res.status(400).json({ error: "Send a message" });
+
+    const tier = ["tin", "iron", "gold"].includes(body.tier) ? body.tier : "iron";
+    const limited = await useCredit(sbUrl, sbAnon, token, tier);
+    if (limited) return res.status(429).json(limited);
+
+    const job = body.job && typeof body.job === "object" ? body.job : null;
+    const profile = await profileNote(sbUrl, h);
+    const { template, ...forAi } = current;
+    let sys = (kind === "resume" ? RESUME_RULES : LETTER_RULES) + `\n\nToday is ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/New_York" })}.`;
+    if (profile) sys += `\n\nAbout the student (from their account setup):\n${profile}`;
+    if (job) sys += `\n\nThe job this is for:\nRole: ${S(job.title, 200)}\nCompany: ${S(job.company, 200)}${job.location ? "\nLocation: " + S(job.location, 200) : ""}${job.posting ? "\nJob posting:\n" + S(job.posting, 12000) : ""}`;
+    if (kind === "cover_letter" && body.resume) sys += `\n\nThe student's resume (use it as the source of facts):\n${JSON.stringify(cleanResume(body.resume)).slice(0, 20000)}`;
+    sys += `\n\nThe ${kind === "resume" ? "resume" : "cover letter"} as it is right now:\n${JSON.stringify(forAi)}`;
+
+    try {
+      const j = await claude({ model: MODELS[tier], max_tokens: 6000, system: sys, tools: [TOOLS[kind]], tool_choice: { type: "auto" }, messages });
+      const reply = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+      const use = (j.content || []).find((c) => c.type === "tool_use" && c.name === TOOLS[kind].name);
+      if (!use) return ok(res, { reply: reply || "Tell me a bit more about what you'd like to change." });
+      const { note, ...changes } = use.input || {};
+      const content = clean({ ...current, ...changes, template });
+      const changed = Object.keys(changes).filter((k) => JSON.stringify(content[k]) !== JSON.stringify(current[k]));
+      return ok(res, { reply: reply || S(note, 200) || "Done.", content: changed.length ? content : undefined, note: S(note, 120) || "Edited by JobGoblin", changed });
+    } catch (e) { return fail(res, e, "JobGoblin couldn't make that change right now. Try again in a moment."); }
+  }
+
+  return res.status(400).json({ error: "Unknown mode" });
+}
