@@ -104,24 +104,6 @@ export async function student(req, res) {
   return { user, token, h, sbUrl, sbAnon };
 }
 
-// Database access with the secret key, for the few things students must never be able to change themselves.
-export async function adminDb(path, { method = "GET", body, prefer = "return=representation", headers = {} } = {}) {
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!key || !process.env.SUPABASE_URL) throw Object.assign(new Error("SUPABASE_SECRET_KEY is not set in Vercel"), { status: 503 });
-  const h = { apikey: key, "Content-Type": "application/json", Prefer: prefer, ...headers };
-  if (!key.startsWith("sb_secret_")) h.Authorization = `Bearer ${key}`; // older service_role keys also need this header
-  const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text();
-  if (!r.ok) throw Object.assign(new Error(`database ${r.status}: ${scrub(text).slice(0, 200)}`), { status: 500 });
-  return { data: text ? JSON.parse(text) : null, range: r.headers.get("content-range") };
-}
-
-// Site owners: emails listed in OWNER_EMAILS in Vercel (comma-separated), and only once that email is confirmed.
-export function isOwner(user) {
-  const list = (process.env.OWNER_EMAILS || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-  return !!(user && user.email && user.email_confirmed_at && list.includes(user.email.toLowerCase()));
-}
-
 // One call to Claude without streaming. Returns the parsed response, or throws with a status.
 export async function claude(body) {
   const key = process.env.ANTHROPIC_API_KEY;

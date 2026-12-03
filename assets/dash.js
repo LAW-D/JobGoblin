@@ -7,7 +7,7 @@ const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Inter
 const STATUS = { saved: 'Saved', applied: 'Applied', interview: 'Interview', offer: 'Offer', closed: 'Closed' };
 const RANK = { interview: 0, offer: 1, applied: 2, saved: 3, closed: 4 };
 const DATE_LABEL = { saved: 'Apply by', applied: 'Follow up', interview: 'Interview', offer: 'Respond by', closed: 'Date' };
-let jobs = [], docs = [], vcount = {}, filter = null, owner = null, ownerChecked = false, loaded = false, failed = false;
+let jobs = [], docs = [], vcount = {}, filter = null, loaded = false, failed = false, toOwner = false;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).replace(/-/g, '').slice(0, 10);
 const icon = JG.icon;
 const fmtDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
@@ -18,13 +18,11 @@ async function show() {
   draw();
   await load();
   if (current()) draw();
-  if (!ownerChecked) {
-    ownerChecked = true;
-    const r = await JG.api('/api/owner', undefined, 'GET');
-    if (r.ok && r.data.owner !== false) owner = r.data; else if (r.status === 503) owner = { error: r.data.error };
-    if (owner && current()) redraw('dOwner');
-  }
+  if (toOwner) { toOwner = false; scrollToOwner(); }
 }
+// Owner tools live at the bottom of the dashboard; the profile menu jumps straight there.
+function scrollToOwner() { const el = $('#dOwner', root); if (el && el.firstElementChild) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = $('#oOn', root); if (i) i.focus({ preventScroll: true }); } }
+const showOwner = () => { if (loaded && current()) scrollToOwner(); else toOwner = true; };
 const current = () => !root.hidden;
 async function load() {
   const [j, d, v] = await Promise.all([
@@ -132,16 +130,19 @@ function todoSec(p) {
    <form class="addline" id="dTodoForm" autocomplete="off"><input class="inp" id="dTodoIn" placeholder="Add something to work on" maxlength="140" aria-label="Add something to work on"><button class="btn sm">Add</button></form>`;
 }
 function ownerSec() {
-  if (!owner) return '';
-  if (owner.error) return `<div class="owner"><div class="sechead"><h2>Owner tools</h2></div><p class="stat">${esc(owner.error)}</p></div>`;
-  const on = owner.trialDays > 0, plan = owner.trialPlan === 'plus' ? 'Plus' : 'Pro';
+  const o = JG.owner;
+  if (!o) return '';
+  const plan = o.trialPlan === 'plus' ? 'Plus' : 'Pro';
+  const since = o.trialSince ? new Date(o.trialSince).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return `<div class="owner"><div class="sechead"><h2>Owner tools</h2></div>
-   <label class="switch"><input type="checkbox" id="oOn"${on ? ' checked' : ''}>Free trial for new accounts</label>
-   <div class="row3"><label class="fld">Days<input type="number" id="oDays" min="1" max="30" value="${on ? owner.trialDays : 7}"></label>
+   <label class="switch"><input type="checkbox" id="oOn"${o.trialOn ? ' checked' : ''}>Free trial for new accounts</label>
+   <div class="row3"><label class="fld">Days<input type="number" id="oDays" min="1" max="30" value="${o.trialDays}"></label>
     <label class="fld">Plan<select id="oPlan"><option value="pro"${plan === 'Pro' ? ' selected' : ''}>Pro</option><option value="plus"${plan === 'Plus' ? ' selected' : ''}>Plus</option></select></label>
     <button class="btn sm primary" data-act="ownersave">Save</button></div>
-   <p class="stat">${on ? `On since ${new Date(owner.trialSince).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Accounts made after that get ${owner.trialDays} days of ${plan}, once.` : 'Off. New accounts start on the free plan.'}</p>
-   <p class="stat">${owner.students} student${owner.students === 1 ? '' : 's'} set up. ${owner.onTrial} on a trial right now.</p></div>`;
+   <p class="stat">${o.trialOn ? `On since ${since}. Accounts made after that get ${o.trialDays} days of ${plan}, once.` : 'Off. New accounts start on the free plan.'}</p>
+   <p class="stat">${o.accounts} account${o.accounts === 1 ? '' : 's'}. ${o.setUp} finished setup, ${o.onTrial} on a trial, ${o.paying} paying.</p>
+   <p class="stat">You can also flip it in Supabase: Table Editor, then app_settings, then tick or untick trial_on.</p>
+   <div class="btns" style="margin-top:10px"><button class="btn sm" data-act="preview">${icon('eye')}Preview the setup screens</button></div></div>`;
 }
 
 // ---------- menus ----------
@@ -332,12 +333,14 @@ root.addEventListener('click', async (e) => {
       redraw('dTodo'); return;
     }
     case 'ownersave': {
-      const on = $('#oOn', root).checked, days = Math.max(1, Math.min(30, +$('#oDays', root).value || 7));
+      const on = $('#oOn', root).checked, days = Math.max(1, Math.min(30, Math.round(+$('#oDays', root).value) || 7));
       t.disabled = true;
-      const r = await JG.api('/api/owner', { trialDays: on ? days : 0, trialPlan: $('#oPlan', root).value });
-      if (r.ok) { owner = r.data; JG.toast(on ? `Free trial is on: ${days} days for new accounts.` : 'Free trial is off.'); } else JG.toast(r.data.error || 'Couldn\'t save that.');
+      const { data, error } = await sb().rpc('set_trial', { turn_on: on, days, plan_name: $('#oPlan', root).value });
+      if (error) JG.toast(error.message || 'Couldn\'t save that.');
+      else { JG.owner = data; JG.toast(on ? `Free trial is on: ${days} days for new accounts.` : 'Free trial is off.'); }
       return redraw('dOwner');
     }
+    case 'preview': return JG.onboard && JG.onboard.open('preview');
   }
 });
 root.addEventListener('change', async (e) => {
@@ -375,5 +378,5 @@ root.addEventListener('submit', async (e) => {
 });
 document.addEventListener('click', (e) => { if (!root.hidden && !e.target.closest('.menuwrap')) closeMenus(); });
 
-JG.views.dash = { show, leave: closeMenus, planChanged: () => redraw('dTop'), newResume, newLetter: () => (loaded ? letterDialog() : show().then(letterDialog)), uploadResume, reload: async () => { await load(); if (current()) draw(); } };
+JG.views.dash = { show, showOwner, leave: closeMenus, planChanged: () => redraw('dTop'), newResume, newLetter: () => (loaded ? letterDialog() : show().then(letterDialog)), uploadResume, reload: async () => { await load(); if (current()) draw(); } };
 })();

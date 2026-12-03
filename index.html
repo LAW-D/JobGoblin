@@ -62,9 +62,9 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .pprice{font-size:24px;font-weight:700;margin:2px 0 6px}.pprice span{font-size:13px;font-weight:400;color:var(--mute)}
 .plan ul{margin:0 0 12px;padding-left:18px;font-size:14px;flex:1}.plan .paybtn{width:100%}
 .plandlg{width:min(560px,92vw)}
-.me{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:14px}
+.acct{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:14px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:14px}
-.me small{display:block;color:var(--mute);font-size:13px}
+.acct small{display:block;color:var(--mute);font-size:13px}
 /* main */
 main{display:flex;flex-direction:column;height:100%;position:relative}
 header{display:flex;align-items:center;gap:8px;padding:10px 16px;min-height:60px}
@@ -145,6 +145,7 @@ textarea::placeholder{color:var(--mute)}
 // Hide the app until we know you're logged in, so it never flashes before the login page.
 (function(){var d=document.documentElement;d.classList.add('gate');
  var has=false;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(/^sb-.*-auth-token$/.test(k)){has=true;break}}}catch(e){has=true}
+ try{var th=localStorage.getItem('jg-theme');if(th==='light'||th==='dark')d.dataset.theme=th}catch(e){}
  window.jgReveal=function(){d.classList.remove('gate')};
  if(!has){fetch('/api/config').then(function(r){return r.json()}).then(function(c){if(c.url&&c.anonKey)location.replace('/login.html');else jgReveal()}).catch(jgReveal)}
  setTimeout(jgReveal,6000)})();
@@ -190,6 +191,12 @@ textarea::placeholder{color:var(--mute)}
   <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
   <symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8S10 3 7.5 4 9 8 12 8zM12 8s2-5 4.5-4S15 8 12 8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2a4.5 4.5 0 0 0-4.4 5.5A4 4 0 0 0 4 15a4 4 0 0 0 5.5 3.7V22M14.5 2a4.5 4.5 0 0 1 4.4 5.5A4 4 0 0 1 20 15a4 4 0 0 1-5.5 3.7V22M12 4v18"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></symbol>
   <symbol id="i-downc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
  </defs>
@@ -202,8 +209,19 @@ textarea::placeholder{color:var(--mute)}
   <div class="label">Recent chats</div>
   <div class="recents" id="recents"></div>
   <button class="navbtn up" id="upBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg><span id="upLabel">Upgrade</span></button>
-  <button class="navbtn" id="memBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2a4.5 4.5 0 0 0-4.4 5.5A4 4 0 0 0 4 15a4 4 0 0 0 5.5 3.7V22M14.5 2a4.5 4.5 0 0 1 4.4 5.5A4 4 0 0 1 20 15a4 4 0 0 1-5.5 3.7V22M12 4v18"/></svg>Memory</button>
-  <div class="me"><div class="av" id="meAv">?</div><div style="flex:1"><span class="who" id="meName">Guest</span><small id="mePlan">Free plan</small></div><button class="logout" id="logout" hidden>Log out</button></div>
+  <div class="acct" id="me">
+   <button class="mebtn" id="meBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu"><span class="av" id="meAv">?</span><span class="meinfo"><span class="who" id="meName">Guest</span><small id="mePlan">Free plan</small></span><svg class="chev" width="16" height="16" aria-hidden="true"><use href="#i-up"/></svg></button>
+   <div class="memenu" id="meMenu" role="menu" aria-label="Your account" hidden>
+    <div class="mmhead"><b id="mmName"></b><span id="mmEmail"></span></div>
+    <button role="menuitem" data-m="upgrade" class="mmup"><svg aria-hidden="true"><use href="#i-star"/></svg><span id="mmUpLabel">Upgrade to Pro</span></button>
+    <button role="menuitem" data-m="profile"><svg aria-hidden="true"><use href="#i-edit"/></svg>Edit what you're after</button>
+    <button role="menuitem" data-m="memory"><svg aria-hidden="true"><use href="#i-brain"/></svg>What JobGoblin remembers</button>
+    <div class="mmtheme"><span id="thLabel">Appearance</span><div class="seg" role="radiogroup" aria-labelledby="thLabel"><button type="button" role="radio" data-theme="auto">Auto</button><button type="button" role="radio" data-theme="light">Light</button><button type="button" role="radio" data-theme="dark">Dark</button></div></div>
+    <button role="menuitem" data-m="password"><svg aria-hidden="true"><use href="#i-key"/></svg>Change password</button>
+    <div class="mmowner" id="mmOwner" hidden><button role="menuitem" data-m="owner"><svg aria-hidden="true"><use href="#i-shield"/></svg>Owner tools</button><button role="menuitem" data-m="preview"><svg aria-hidden="true"><use href="#i-eye"/></svg>Preview the setup screens</button></div>
+    <button role="menuitem" data-m="logout"><svg aria-hidden="true"><use href="#i-out"/></svg>Log out</button>
+   </div>
+  </div>
  </aside>
  <div class="scrim" id="scrim"></div>
  <dialog class="memdlg plandlg" id="planDlg"><h2>Upgrade JobGoblin</h2><p class="sub" id="planSub">Free includes 25 messages (5 of them Gold), refilled every 5 hours.</p><div id="planBody"></div><div class="row2"><button type="button" id="planClose">Close</button></div></dialog>
@@ -341,18 +359,23 @@ const effective=row=>row&&PLAN_NAMES[row.plan]&&row.plan!=='free'?{plan:row.plan
 JG.daysLeft=()=>JG.plan.trial?Math.max(1,Math.ceil((Date.parse(JG.plan.endsAt)-Date.now())/864e5)):0;
 JG.planLine=()=>JG.plan.trial?`${JG.plan.plan==='pro'?'Pro':'Plus'} trial, ${JG.daysLeft()} day${JG.daysLeft()===1?'':'s'} left`:PLAN_NAMES[JG.plan.plan];
 const paidPlan=()=>JG.plan.trial?'free':JG.plan.plan;
-function payUrl(plan){const P=JG.cfg.plans||{},l=P[plan]&&P[plan].link;if(!l||!me)return null;
+// Real payment links once Stripe is live. Until then, site owners get Stripe's test mode to try the whole flow.
+const testing=()=>{const P=JG.cfg.plans||{};return !((P.plus&&P.plus.link)||(P.pro&&P.pro.link))&&!!JG.owner};
+const linkFor=x=>x&&(x.link||(testing()?x.testLink:null));
+function payUrl(plan){const P=JG.cfg.plans||{},l=linkFor(P[plan]);if(!l||!me)return null;
  const u=new URL(l);u.searchParams.set('client_reference_id',plan+'_'+me.id);if(me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
 // paid students switch plans in Stripe's portal, so they never end up paying for two plans at once
-function manageUrl(){if(!JG.cfg.manageLink)return null;const u=new URL(JG.cfg.manageLink);if(me&&me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
+function manageUrl(){const l=JG.cfg.manageLink||(testing()?JG.cfg.testManageLink:null);if(!l)return null;const u=new URL(l);if(me&&me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
 const planLink=id=>paidPlan()==='free'?payUrl(id):manageUrl();
 function planCards(only){const P=JG.cfg.plans||{};
  const list=[['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&id!==paidPlan()&&(!only||only.includes(id))&&planLink(id));
  if(!list.length)return '';
  return `<div class="plans">`+list.map(([id,name,x])=>`<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
   <ul><li>Unlimited Tin and Iron messages</li><li>${x.gold5h} Gold messages, refilled every 5 hours</li><li>Cancel anytime</li></ul>
-  <a class="paybtn" href="${esc(planLink(id))}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`}
+  <a class="paybtn" href="${esc(planLink(id))}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`
+  +(testing()?'<p class="testnote"><b>Test mode.</b> Only site owners see this until Stripe takes real payments. Pay with card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>':'')}
 function drawPlan(){const mp=$('#mePlan');mp.textContent=JG.planLine();mp.classList.toggle('trialtag',JG.plan.trial);const b=$('#upBtn');
+ $('#mmUpLabel').textContent=paidPlan()!=='free'?'Manage your plan':JG.plan.trial?`Keep ${JG.plan.plan==='pro'?'Pro':'Plus'} after your trial`:'Upgrade to Pro';
  if(paidPlan()!=='free'){if(manageUrl()){b.dataset.go=manageUrl();$('#upLabel').textContent='Manage plan';b.hidden=false}else b.hidden=true}
  else{b.dataset.go='';$('#upLabel').textContent='Upgrade';b.hidden=!planCards()}
  if(current==='dash'&&JG.views.dash&&JG.views.dash.planChanged)JG.views.dash.planChanged()}
@@ -372,13 +395,17 @@ JG.aiError=(d={},status)=>{
 $('#upBtn').addEventListener('click',()=>{const b=$('#upBtn');sideOpen(false);
  if(b.dataset.go){window.open(b.dataset.go,'_blank','noopener');return}
  $('#planSub').textContent=JG.plan.trial?`Your ${JG.plan.plan==='pro'?'Pro':'Plus'} trial ends ${JG.day(JG.plan.endsAt)}. Pick a plan to keep it after that.`:'Free includes 25 messages (5 of them Gold), refilled every 5 hours.';
- $('#planBody').innerHTML=planCards()||'<p>Plans aren\'t available yet.</p>';$('#planDlg').showModal()});
+ $('#planBody').innerHTML=planCards()||'<p>Paid plans are almost ready. Check back soon, and keep using the free plan until then.</p>';$('#planDlg').showModal()});
 JG.upgrade=()=>$('#upBtn').click();
 $('#planClose').addEventListener('click',()=>$('#planDlg').close());
 // coming back from the Stripe portal tab after switching or cancelling
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)loadPlan()});
 // coming back from Stripe: check for the new plan a few times while Stripe tells our server
 if(new URLSearchParams(location.search).has('upgraded')){window.history.replaceState(null,'','/');let n=0;const t=setInterval(async()=>{n++;await loadPlan();if(paidPlan()!=='free'||n>10)clearInterval(t)},3000)}
+
+// ---------- owners (listed in the database table app_owners) ----------
+JG.owner=null;
+JG.loadOwner=async()=>{if(!sb)return null;const {data,error}=await sb.rpc('owner_settings');JG.owner=!error&&data&&data.owner?data:null;$('#mmOwner').hidden=!JG.owner;drawPlan();return JG.owner};
 
 // ---------- profile (setup answers, skills, things to work on) ----------
 JG.loadProfile=async()=>{if(!sb)return;const {data,error}=await sb.from('profiles').select('*').maybeSingle();JG.profile=error?undefined:(data||null);return JG.profile};
@@ -387,13 +414,51 @@ JG.saveProfile=async patch=>{const {data,error}=await sb.from('profiles').upsert
 
 // ---------- memory panel ----------
 const memDlg=$('#memDlg');
-$('#memBtn').addEventListener('click',async()=>{$('#memText').textContent='Loading…';memDlg.showModal();sideOpen(false);
+const openMemory=async()=>{$('#memText').textContent='Loading…';memDlg.showModal();sideOpen(false);
  const {data,error}=await sb.from('memories').select('notes').maybeSingle();
- $('#memText').textContent=error?'Memory isn\'t set up yet.':(data&&data.notes.trim())||'Nothing yet. Chat with JobGoblin and it will remember useful things, like your goals and the jobs you want.'});
+ $('#memText').textContent=error?'Memory isn\'t set up yet.':(data&&data.notes.trim())||'Nothing yet. Chat with JobGoblin and it will remember useful things, like your goals and the jobs you want.'};
 $('#memClose').addEventListener('click',()=>memDlg.close());
 $('#memClear').addEventListener('click',async()=>{if(!confirm('Make JobGoblin forget everything it remembers about you?'))return;
  const {error}=await sb.from('memories').delete().not('user_id','is',null);
  $('#memText').textContent=error?'Could not clear memory. Try again.':'Forgotten. JobGoblin starts fresh.'});
+
+// ---------- your profile menu (click your name at the bottom of the sidebar) ----------
+JG.dialog=html=>{const d=document.createElement('dialog');d.className='dlg';d.innerHTML=html;document.body.append(d);
+ d.addEventListener('close',()=>d.remove());d.addEventListener('click',e=>{if(e.target.closest('[data-close]'))d.close()});d.showModal();return d};
+const meBtn=$('#meBtn'),meMenu=$('#meMenu');
+const menuItems=()=>$$('[role=menuitem],[role=radio]',meMenu).filter(b=>!b.closest('[hidden]'));
+const meOpen=o=>{meMenu.hidden=!o;meBtn.setAttribute('aria-expanded',o);if(o){drawTheme();menuItems()[0].focus()}};
+meBtn.addEventListener('click',e=>{e.stopPropagation();if(sb)meOpen(meMenu.hidden)});
+document.addEventListener('click',e=>{if(!meMenu.hidden&&!e.target.closest('#me'))meOpen(false)});
+meMenu.addEventListener('keydown',e=>{const it=menuItems(),i=it.indexOf(document.activeElement);
+ if(e.key==='Escape'){meOpen(false);meBtn.focus()}
+ else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();it[(i+(e.key==='ArrowDown'?1:-1)+it.length)%it.length].focus()}});
+// light, dark, or follow the device
+const drawTheme=()=>{const t=document.documentElement.dataset.theme||'auto';$$('.seg [data-theme]',meMenu).forEach(b=>b.setAttribute('aria-checked',b.dataset.theme===t))};
+meMenu.addEventListener('click',async e=>{const th=e.target.closest('.seg [data-theme]');
+ if(th){const t=th.dataset.theme;if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
+  try{t==='auto'?localStorage.removeItem('jg-theme'):localStorage.setItem('jg-theme',t)}catch{}drawTheme();return}
+ const b=e.target.closest('[data-m]');if(!b)return;meOpen(false);sideOpen(false);
+ switch(b.dataset.m){
+  case 'upgrade':return JG.upgrade();
+  case 'profile':return JG.onboard&&JG.onboard.open(JG.profile&&JG.profile.onboarded_at?'edit':undefined);
+  case 'memory':return openMemory();
+  case 'password':return passwordDialog();
+  case 'owner':JG.go('#/');return JG.views.dash&&JG.views.dash.showOwner();
+  case 'preview':return JG.onboard&&JG.onboard.open('preview');
+  case 'logout':await sb.auth.signOut();return location.replace('/login.html')}});
+function passwordDialog(){
+ const d=JG.dialog(`<form autocomplete="off" novalidate><h2>Change your password</h2><p class="sub">Use at least 8 characters. You'll stay logged in.</p>
+  <label class="fld">New password<input type="password" name="pw" minlength="8" required autocomplete="new-password"></label>
+  <label class="fld">Type it again<input type="password" name="pw2" required autocomplete="new-password"></label>
+  <p class="errline" hidden></p><div class="acts"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save password</button></div></form>`);
+ const f=d.querySelector('form'),err=d.querySelector('.errline'),say=t=>{err.hidden=!t;err.textContent=t||''};
+ f.addEventListener('submit',async e=>{e.preventDefault();const pw=f.pw.value,pw2=f.pw2.value;
+  if(pw.length<8)return say('Your password needs at least 8 characters.');if(pw!==pw2)return say('Those passwords don\'t match.');
+  const btn=f.querySelector('.primary');btn.disabled=true;const {error}=await sb.auth.updateUser({password:pw});btn.disabled=false;
+  if(error)return say(/different|same/i.test(error.message)?'Pick a password you haven\'t used before.':error.message||'Couldn\'t save that. Try again.');
+  d.close();JG.toast('Password saved.')});
+ f.pw.focus()}
 
 // ---------- model picker ----------
 const dd=$('#dd'),pick=$('#pick');
@@ -534,9 +599,8 @@ const domReady=new Promise(r=>document.readyState==='loading'?document.addEventL
  const u=me=JG.me=data.session.user,name=JG.name();
  greet(name.split(' ')[0]);$('#meName').textContent=name||u.email;
  $('#meAv').textContent=(name?name.split(/\s+/).map(w=>w[0]).join(''):u.email[0]).slice(0,2).toUpperCase();
- $('#memBtn').hidden=false;
- const lo=$('#logout');lo.hidden=false;lo.addEventListener('click',async()=>{await sb.auth.signOut();location.replace('/login.html')});
- await Promise.all([loadPlan(),JG.loadProfile(),domReady]);
+ $('#mmName').textContent=name||'Your account';$('#mmEmail').textContent=u.email||'';
+ await Promise.all([loadPlan(),JG.loadProfile(),JG.loadOwner(),domReady]);
  $('#navDash').hidden=JG.profile===undefined; // the dashboard needs supabase/dashboard.sql
  jgReveal();ready=true;route(true);loadChats();
  if(JG.profile!==undefined&&!(JG.profile&&JG.profile.onboarded_at)&&JG.onboard)JG.onboard.open();

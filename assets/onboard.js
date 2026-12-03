@@ -30,16 +30,18 @@ const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 let dlg = null, steps = [], at = 0, a = null, trial = null, mode = null, resumeDone = null, uploading = false, upErr = '';
 
+// mode: 'new' (after making an account), 'edit' (change your answers), 'preview' (owners see every screen; nothing is saved)
 async function open(m) {
   if (dlg) return;
-  mode = m === 'edit' ? 'edit' : 'new';
-  const p = JG.profile || {};
+  mode = m === 'edit' || m === 'preview' ? m : 'new';
+  const p = mode === 'preview' ? {} : JG.profile || {};
   a = { stage: p.stage || null, looking_for: [...(p.looking_for || [])], interests: [...(p.interests || [])], careers: [...(p.careers || [])], goals: [...(p.goals || [])] };
   steps = mode === 'edit' ? ['looking', 'interests', 'careers'] : ['welcome', 'looking', 'interests', 'careers', 'resume'];
-  at = 0; trial = null; resumeDone = null; uploading = false; upErr = '';
+  if (mode === 'preview') { const o = JG.owner || {}, days = o.trialDays || 7; trial = { plan: o.trialPlan || 'pro', days, endsAt: new Date(Date.now() + days * 864e5).toISOString() }; steps.push('gift'); }
+  at = 0; if (mode !== 'preview') trial = null; resumeDone = null; uploading = false; upErr = '';
   dlg = document.createElement('dialog');
   dlg.className = 'ob';
-  dlg.setAttribute('aria-label', mode === 'edit' ? 'Edit what you\'re after' : 'Set up JobGoblin');
+  dlg.setAttribute('aria-label', mode === 'edit' ? 'Edit what you\'re after' : mode === 'preview' ? 'Preview of the setup screens' : 'Set up JobGoblin');
   document.body.append(dlg);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(false); });
   dlg.addEventListener('click', onClick);
@@ -50,9 +52,9 @@ async function open(m) {
   draw();
   dlg.showModal();
   if (mode === 'new') {
-    // New accounts get the free trial when the owner has it switched on.
-    const r = await JG.api('/api/trial', {});
-    if (r.ok && r.data.granted) { trial = r.data; steps.push('gift'); JG.loadPlan(); if (dlg) draw(); }
+    // New accounts get the free trial when the owner has it switched on (the database checks everything).
+    const { data, error } = await JG.sb.rpc('claim_trial');
+    if (!error && data && data.granted) { trial = data; steps.push('gift'); JG.loadPlan(); if (dlg) draw(); }
   }
 }
 
@@ -111,7 +113,7 @@ function foot() {
   let go = 'Continue';
   if (s === 'welcome') go = 'Let\'s go';
   if (s === 'resume') go = resumeDone ? (last ? 'Go to my dashboard' : 'Continue') : (last ? 'Skip for now' : 'Skip for now');
-  if (s === 'gift') go = 'Start using JobGoblin';
+  if (s === 'gift') go = mode === 'preview' ? 'Finish preview' : 'Start using JobGoblin';
   if (mode === 'edit' && last) go = 'Save';
   const extra = s === 'resume' && !resumeDone ? `<button type="button" class="btn" data-act="nores"${uploading ? ' disabled' : ''}>I don't have one yet</button>` : '';
   return `${back}<div class="spacer"></div>${extra}<button type="button" class="btn primary big" data-act="next"${uploading ? ' disabled' : ''}>${go}</button>`;
@@ -120,7 +122,7 @@ function draw() {
   if (!dlg) return;
   const pct = steps.length > 1 ? Math.round((at / (steps.length - 1)) * 100) : 100;
   dlg.innerHTML = `<div class="frame"><div class="top"><svg aria-hidden="true"><use href="#gob"/></svg><div class="bar" role="progressbar" aria-label="Setup progress" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-    <button type="button" class="skip" data-act="skip">${mode === 'edit' ? 'Cancel' : steps[at] === 'gift' ? 'Close' : 'Skip setup'}</button></div>
+    ${mode === 'preview' ? '<span class="pvtag">Preview</span>' : ''}<button type="button" class="skip" data-act="skip">${mode === 'edit' ? 'Cancel' : mode === 'preview' ? 'Close preview' : steps[at] === 'gift' ? 'Close' : 'Skip setup'}</button></div>
     <div class="pane">${pane()}</div><div class="foot">${foot()}</div></div>`;
   const h = dlg.querySelector('h2');
   if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
@@ -139,10 +141,10 @@ async function onClick(e) {
   switch (b.dataset.act) {
     case 'skip': return close(mode === 'new');
     case 'back': at--; return draw();
-    case 'pick': { const [f] = await JG.files.pick(JG.files.RESUME_TYPES); if (f) upload(f); return; }
+    case 'pick': { if (mode === 'preview') return JG.toast('Uploads are off in the preview. New students upload their resume here.'); const [f] = await JG.files.pick(JG.files.RESUME_TYPES); if (f) upload(f); return; }
     case 'nores': resumeDone = null; return finish(true);
     case 'next': {
-      if (steps[at] !== 'welcome' && steps[at] !== 'gift') JG.saveProfile(answers()); // keep answers as you go
+      if (mode !== 'preview' && steps[at] !== 'welcome' && steps[at] !== 'gift') JG.saveProfile(answers()); // keep answers as you go
       if (at < steps.length - 1) { at++; return draw(); }
       return finish();
     }
@@ -150,6 +152,7 @@ async function onClick(e) {
 }
 const answers = () => ({ stage: a.stage, looking_for: a.looking_for.slice(0, 10), interests: a.interests.slice(0, 30), careers: a.careers.slice(0, 30), goals: a.goals.slice(0, 12) });
 async function upload(f) {
+  if (mode === 'preview') return JG.toast('Uploads are off in the preview. New students upload their resume here.');
   if (uploading) return;
   uploading = true; upErr = ''; draw();
   try {
@@ -166,12 +169,14 @@ async function upload(f) {
 async function finish(noResume) {
   if (noResume && at < steps.length - 1) { at++; return draw(); } // still show the trial page
   await close(true);
+  if (mode === 'preview') return JG.toast('That\'s what new students see.');
   if (mode === 'new') JG.toast(noResume || !resumeDone ? 'You\'re all set. Start your first resume from the dashboard whenever you\'re ready.' : 'You\'re all set.');
 }
 async function close(done) {
   const d = dlg;
   dlg = null;
   if (d) { d.close(); d.remove(); }
+  if (mode === 'preview') { trial = null; return; } // previews never save anything
   const patch = answers();
   if (done && mode === 'new') patch.onboarded_at = new Date().toISOString();
   if (done || mode === 'new') await JG.saveProfile(patch);

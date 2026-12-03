@@ -46,8 +46,30 @@ input,select,textarea{font:inherit;color:inherit}
 a.navbtn{color:inherit;text-decoration:none}
 .navbtn.on{background:var(--soft);font-weight:600}
 .navbtn svg{flex:none}
-.me .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trialtag{color:var(--brand)!important;font-weight:600}
+
+/* your profile menu */
+.acct{position:relative;display:block;padding:8px 0 0;border-top:1px solid var(--line)}
+.mebtn{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:12px;background:none;text-align:left;font-size:14px}
+.mebtn:hover,.mebtn[aria-expanded=true]{background:var(--soft)}
+.meinfo{flex:1;display:grid}
+.meinfo small{color:var(--mute);font-size:13px}
+.mebtn .chev{color:var(--mute);flex:none;transition:transform .15s}
+.mebtn[aria-expanded=false] .chev{transform:rotate(180deg)}
+.memenu{position:absolute;left:0;width:max(100%,272px);max-width:calc(100vw - 24px);bottom:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.18);padding:6px;z-index:30;display:grid}
+.memenu [role=menuitem]{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:9px 10px;border-radius:9px;font-size:14px;color:var(--ink)}
+.memenu [role=menuitem]:hover,.memenu [role=menuitem]:focus-visible{background:var(--soft);outline:none}
+.memenu svg{width:16px;height:16px;color:var(--mute);flex:none}
+.memenu .mmup{color:var(--brand);font-weight:600}.memenu .mmup svg{color:var(--brand)}
+.mmhead{display:grid;padding:8px 10px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.mmhead b{font-size:14px}.mmhead span{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mmtheme{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 10px;font-size:14px}
+.seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:2px}
+.seg button{border:0;background:none;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--mute)}
+.seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.mmowner{display:grid;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:4px 0;padding:4px 0}
+.testnote{font-size:13px;line-height:1.45;background:var(--gold-soft);border-radius:10px;padding:10px 12px;margin:8px 0 0}
 
 /* top bar used by dashboard and builder on phones */
 .mbar{display:none;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:4}
@@ -303,6 +325,7 @@ a.navbtn{color:inherit;text-decoration:none}
 .okline svg{width:20px;height:20px;flex:none}
 .errline{padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-size:14px}
 .gift{position:relative;overflow:hidden;text-align:center;padding:10px 0 4px}
+.ob .pvtag{flex:none;padding:3px 10px;border-radius:999px;background:var(--gold-soft);color:light-dark(#7a5900,#e9c35b);font-weight:700;font-size:13px}
 .gift .badge2{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--gold-soft);color:light-dark(#7a5900,#e9c35b);font-weight:700;font-size:14px;margin-bottom:14px}
 .gift h2{font-size:clamp(30px,5vw,44px)}
 .gift ul{list-style:none;padding:0;margin:20px auto 0;display:grid;gap:10px;max-width:380px;text-align:left}
