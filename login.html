@@ -133,7 +133,11 @@ if(recovering)setMode('newpw');else if(linkError)setMode('expired');else if(loca
 
 (async()=>{sb=await window.jgAuth;
  if(!sb){say("Accounts aren't switched on for this site yet.");$('#go').disabled=true;return}
- const {data}=await sb.auth.getSession();if(data.session&&!recovering){pending(null);location.replace('/')}
+ const {data}=await sb.auth.getSession();if(!data.session||recovering)return;
+ // Check the saved login still counts. It stops counting if you logged out on another device or tab.
+ const {error}=await sb.auth.getUser();
+ if(error&&(error.status===401||error.status===403||/session|jwt/i.test(error.code||''))){try{await sb.auth.signOut({scope:'local'})}catch{}return}
+ pending(null);location.replace('/')
 })();
 
 const nice=e=>{const t=(e&&e.message)||'',c=(e&&e.code)||'';

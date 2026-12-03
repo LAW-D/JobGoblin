@@ -292,6 +292,8 @@ JG.day=iso=>new Date(iso).toLocaleDateString([],{weekday:'short',month:'short',d
 JG.ago=iso=>{const s=(Date.now()-Date.parse(iso))/1e3,m=Math.round(s/60),h=Math.round(s/3600);
  return s<60?'just now':s<3600?`${m} minute${m===1?'':'s'} ago`:s<86400?`${h} hour${h===1?'':'s'} ago`:s<172800?'yesterday':new Date(iso).toLocaleDateString([],{month:'short',day:'numeric'})};
 JG.authHeader=async()=>{if(!sb)return {};const {data}=await sb.auth.getSession();return data.session?{Authorization:'Bearer '+data.session.access_token}:{}};
+// The server says this login no longer counts (for example after logging out somewhere else): forget it here too, then log in again.
+JG.relogin=async()=>{try{await sb.auth.signOut({scope:'local'})}catch{}location.replace('/login.html#login')};
 // Calls one of JobGoblin's own server endpoints. Always resolves to { ok, status, data }.
 JG.api=async(path,body,method='POST')=>{
  try{const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(await JG.authHeader())},body:body===undefined?undefined:JSON.stringify(body)});
@@ -386,7 +388,7 @@ JG.paywall=(msg,resetAt,only)=>{const cards=planCards(only);
   +(resetAt?`<p class="refill">${cards?'Or wait. ':''}More messages at ${JG.when(resetAt)}.</p>`:'')+`</div>`};
 // the right message for an error from a JobGoblin AI endpoint, as HTML
 JG.aiError=(d={},status)=>{
- if(status===401||d.code==='login'){location.replace('/login.html');return ''}
+ if(status===401||d.code==='login'){JG.relogin();return ''}
  if(d.code==='paywall'||d.code==='upsell')return JG.paywall(d.error,d.resetAt,d.code==='upsell'?['pro']:null);
  if(d.code==='limit')return `<p>${esc(d.error)}</p>`+(d.resetAt?`<p class="refill">More at ${JG.when(d.resetAt)}.</p>`:'');
  if(d.code==='no_key')return '<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add an AI key in Vercel.</p>';
@@ -446,7 +448,7 @@ meMenu.addEventListener('click',async e=>{const th=e.target.closest('.seg [data-
   case 'password':return passwordDialog();
   case 'owner':JG.go('#/');return JG.views.dash&&JG.views.dash.showOwner();
   case 'preview':return JG.onboard&&JG.onboard.open('preview');
-  case 'logout':await sb.auth.signOut();return location.replace('/login.html')}});
+  case 'logout':try{await sb.auth.signOut({scope:'local'})}catch{}return location.replace('/login.html#login')}});
 function passwordDialog(){
  const d=JG.dialog(`<form autocomplete="off" novalidate><h2>Change your password</h2><p class="sub">Use at least 8 characters. You'll stay logged in.</p>
   <label class="fld">New password<input type="password" name="pw" minlength="8" required autocomplete="new-password"></label>
@@ -582,6 +584,7 @@ async function submit(){if(!canSend())return;
   if(T.visible)history.push({role:'assistant',content:a});
   remember(q,a);loadChats();
  }catch(e){
+  if(e.status===401&&t)try{localStorage.setItem('jg-draft:new',t)}catch{}
   if(made&&!streaming){await sb.from('conversations').delete().eq('id',T.conv);chats=(chats||[]).filter(c=>c.id!==T.conv);if(convId===T.conv){convId=null;if(current==='chat')window.history.replaceState(null,'','#/chat');routed=location.hash+'chat'}drawRecents()}
   if(T.visible){history.pop();T.el.innerHTML=JG.aiError(e.data||{},e.status);requestAnimationFrame(()=>scroll.scrollTop=scroll.scrollHeight)}
  }finally{T.done=true;if(T.conv&&live.get(T.conv)===T)live.delete(T.conv);if(turn===T)turn=null;refresh()}}
@@ -596,6 +599,7 @@ const domReady=new Promise(r=>document.readyState==='loading'?document.addEventL
  if(!sb){await domReady;jgReveal();ready=true;route(true);return}
  const {data}=await sb.auth.getSession();
  if(!data.session){location.replace('/login.html');return}
+ sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/login.html#login')});
  const u=me=JG.me=data.session.user,name=JG.name();
  greet(name.split(' ')[0]);$('#meName').textContent=name||u.email;
  $('#meAv').textContent=(name?name.split(/\s+/).map(w=>w[0]).join(''):u.email[0]).slice(0,2).toUpperCase();

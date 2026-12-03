@@ -97,10 +97,14 @@ export async function student(req, res) {
   const sbUrl = process.env.SUPABASE_URL, sbAnon = process.env.SUPABASE_ANON_KEY;
   if (!sbUrl || !sbAnon) { res.status(503).json({ error: "Accounts are not set up" }); return null; }
   const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!token) { res.status(401).json({ code: "login", error: "Please log in" }); return null; }
   const h = { apikey: sbAnon, Authorization: `Bearer ${token}` };
-  const who = token ? await fetch(`${sbUrl}/auth/v1/user`, { headers: h }).catch(() => null) : null;
-  const user = who && who.ok ? await who.json().catch(() => null) : null;
-  if (!user || !user.id) { res.status(401).json({ code: "login", error: "Please log in" }); return null; }
+  const who = await fetch(`${sbUrl}/auth/v1/user`, { headers: h }).catch(() => null);
+  // Supabase down or busy is not the student's fault, so don't send them to the login page for it
+  if (!who || who.status === 429 || who.status >= 500) { res.status(503).json({ code: "busy", error: "JobGoblin can't check your login right now. Try again in a moment." }); return null; }
+  const user = who.ok ? await who.json().catch(() => null) : null;
+  // 401/403 here means the login is over (expired, or logged out on another device)
+  if (!user || !user.id) { res.status(401).json({ code: "login", error: "Please log in again" }); return null; }
   return { user, token, h, sbUrl, sbAnon };
 }
 
