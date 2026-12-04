@@ -61,7 +61,7 @@ export default async function handler(req, res) {
   if (!messages.length || messages[messages.length - 1].role !== "user")
     return res.status(400).json({ error: "Send at least one user message" });
 
-  const tier = MODELS[body.tier] ? body.tier : "iron";
+  const tier = typeof body.tier === "string" && Object.hasOwn(MODELS, body.tier) ? body.tier : "iron";
   const convId = typeof body.conversationId === "string" && UUID.test(body.conversationId) ? body.conversationId : null;
 
   // Per-student limits so nobody can burn through your API credits.

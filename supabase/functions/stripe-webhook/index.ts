@@ -54,7 +54,8 @@ async function db(path: string, method = "GET", body?: unknown) {
 }
 const isOwner = async (uid: string) => ((await db(`app_owners?select=user_id&user_id=eq.${uid}`)) as unknown[]).length > 0;
 // deno-lint-ignore no-explicit-any
-const planOf = (sub: any) => { const p = sub?.items?.data?.[0]?.price; return p ? p.metadata?.plan || PLAN_BY_PRICE[p.id] || null : null; };
+const planOf = (sub: any) => { const p = sub?.items?.data?.[0]?.price; const plan = p ? p.metadata?.plan || PLAN_BY_PRICE[p.id] : null; return plan === "plus" || plan === "pro" ? plan : null; };
+const UID = /^(?:plus|pro)_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 export async function handle(req: Request) {
   if (req.method !== "POST") return new Response("Use POST", { status: 405 });
@@ -68,11 +69,19 @@ export async function handle(req: Request) {
   try {
     if (event.type === "checkout.session.completed" && o.mode === "subscription") {
       // The page sends "plus_<user id>" or "pro_<user id>" so we know who paid; the plan itself comes from the link.
-      const uid = /^(?:plus|pro)_([0-9a-f-]{36})$/i.exec(o.client_reference_id || "")?.[1];
+      const uid = UID.exec(o.client_reference_id || "")?.[1];
       const plan = PLAN_BY_LINK[o.payment_link];
       if (!uid || !plan) return new Response("Not a JobGoblin plan purchase", { status: 200 });
+      // Only a checkout that was actually paid counts (some payment methods finish later, or fail).
+      if (o.payment_status !== "paid" && o.payment_status !== "no_payment_required") return new Response("Not paid yet", { status: 200 });
       // Test-mode payments (fake cards) only count for site owners, so nobody gets a free plan with a test card.
-      if (!event.livemode && !(await isOwner(uid))) return new Response("Test payments only count for owners", { status: 200 });
+      if (!event.livemode) {
+        if (!(await isOwner(uid))) return new Response("Test payments only count for owners", { status: 200 });
+        // A test payment never replaces a plan that is already active (it could be the owner's real subscription).
+        const cur = (await db(`plans?select=plan,stripe_subscription_id&user_id=eq.${uid}`)) as { plan: string; stripe_subscription_id: string | null }[];
+        if (cur[0] && cur[0].plan !== "free" && cur[0].stripe_subscription_id && cur[0].stripe_subscription_id !== o.subscription)
+          return new Response("This account already has an active plan", { status: 200 });
+      }
       await db("plans?on_conflict=user_id", "POST", { user_id: uid, plan, stripe_customer_id: o.customer, stripe_subscription_id: o.subscription, updated_at: new Date().toISOString() });
     } else if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
       const active = event.type === "customer.subscription.updated" && ["active", "trialing", "past_due"].includes(o.status);

@@ -14,8 +14,8 @@ export default function handler(req, res) {
     url: process.env.SUPABASE_URL || null,
     anonKey: process.env.SUPABASE_ANON_KEY || null,
     plans: {
-      plus: { link: process.env.STRIPE_LINK_PLUS || LIVE.plus, testLink: TEST.plus, price: process.env.PRICE_PLUS || "$4.99", gold5h: +(process.env.PLUS_GOLD_5H || 20) },
-      pro: { link: process.env.STRIPE_LINK_PRO || LIVE.pro, testLink: TEST.pro, price: process.env.PRICE_PRO || "$9.99", gold5h: +(process.env.PRO_GOLD_5H || 60) },
+      plus: { link: process.env.STRIPE_LINK_PLUS || LIVE.plus, testLink: TEST.plus, price: process.env.PRICE_PLUS || "$4.99", gold5h: 20 },
+      pro: { link: process.env.STRIPE_LINK_PRO || LIVE.pro, testLink: TEST.pro, price: process.env.PRICE_PRO || "$9.99", gold5h: 60 },
     },
     manageLink: process.env.STRIPE_PORTAL_LINK || LIVE.portal,
     testManageLink: TEST.portal,

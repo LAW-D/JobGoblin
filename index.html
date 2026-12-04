@@ -151,7 +151,7 @@ textarea::placeholder{color:var(--mute)}
  setTimeout(jgReveal,6000)})();
 </script>
 <style>html.gate body{visibility:hidden}html.gate{background:light-dark(#fbfaf6,#141613)}</style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha256-/anWf4DM5AdPeNY3O7E26Ew0yyNbipHF5ChAaNpt3EI=" crossorigin="anonymous"></script>
 <script src="/auth.js"></script>
 <script src="/assets/files.js" defer></script>
 <script src="/assets/dash.js" defer></script>
@@ -293,7 +293,9 @@ JG.ago=iso=>{const s=(Date.now()-Date.parse(iso))/1e3,m=Math.round(s/60),h=Math.
  return s<60?'just now':s<3600?`${m} minute${m===1?'':'s'} ago`:s<86400?`${h} hour${h===1?'':'s'} ago`:s<172800?'yesterday':new Date(iso).toLocaleDateString([],{month:'short',day:'numeric'})};
 JG.authHeader=async()=>{if(!sb)return {};const {data}=await sb.auth.getSession();return data.session?{Authorization:'Bearer '+data.session.access_token}:{}};
 // The server says this login no longer counts (for example after logging out somewhere else): forget it here too, then log in again.
-JG.relogin=async()=>{try{await sb.auth.signOut({scope:'local'})}catch{}location.replace('/login.html#login')};
+// Make sure the saved login is gone from this browser even if the logout request itself failed (bad connection).
+const forgetLogin=()=>{try{for(const k of Object.keys(localStorage))if(/^sb-.*-auth-token/.test(k))localStorage.removeItem(k)}catch{}};
+JG.relogin=async()=>{try{await sb.auth.signOut({scope:'local'})}catch{}forgetLogin();location.replace('/login.html#login')};
 // Calls one of JobGoblin's own server endpoints. Always resolves to { ok, status, data }.
 JG.api=async(path,body,method='POST')=>{
  try{const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(await JG.authHeader())},body:body===undefined?undefined:JSON.stringify(body)});
@@ -448,7 +450,9 @@ meMenu.addEventListener('click',async e=>{const th=e.target.closest('.seg [data-
   case 'password':return passwordDialog();
   case 'owner':JG.go('#/');return JG.views.dash&&JG.views.dash.showOwner();
   case 'preview':return JG.onboard&&JG.onboard.open('preview');
-  case 'logout':try{await sb.auth.signOut({scope:'local'})}catch{}return location.replace('/login.html#login')}});
+  case 'logout':try{await sb.auth.signOut({scope:'local'})}catch{}forgetLogin();
+   try{for(const k of Object.keys(localStorage))if(/^jg-(thread|draft):|^jg-pending-email$/.test(k))localStorage.removeItem(k)}catch{}
+   return location.replace('/login.html#login')}});
 function passwordDialog(){
  const d=JG.dialog(`<form autocomplete="off" novalidate><h2>Change your password</h2><p class="sub">Use at least 8 characters. You'll stay logged in.</p>
   <label class="fld">New password<input type="password" name="pw" minlength="8" required autocomplete="new-password"></label>

@@ -8,72 +8,41 @@ export function originOk(req) {
   return ALLOWED.includes(o) || /^https:\/\/jobgoblin[a-z0-9-]*\.vercel\.app$/.test(o) || /^http:\/\/localhost(:\d+)?$/.test(o);
 }
 
-// Limits per rolling 5-hour window (like Claude's own limits), plus a daily fair-use cap.
-// All checks happen here on the server, so nothing a student changes in their browser can skip them.
-// Change any number in Vercel, e.g. FREE_5H=30 or PRO_GOLD_5H=80.
-const n = (k, d) => (process.env[k] ? +process.env[k] : d);
-export const PLANS = {
-  free: { chat5h: n("FREE_5H", 25), gold5h: n("FREE_GOLD_5H", 5), day: n("FREE_DAY", 60) },
-  plus: { chat5h: Infinity, gold5h: n("PLUS_GOLD_5H", 20), day: n("PAID_DAY", 1000) }, // unlimited Tin & Iron
-  pro: { chat5h: Infinity, gold5h: n("PRO_GOLD_5H", 60), day: n("PAID_DAY", 1000) },   // unlimited Tin & Iron
-};
-const MEMORY_HOUR = n("LIMIT_MEMORY_HOUR", 40);
-const FILE_HOUR = n("LIMIT_FILES_HOUR", 20); // attachments and uploaded resumes the AI reads
-const FIVE_H = 5 * 36e5;
-const oldest = (rows) => Math.min(...rows.map((x) => Date.parse(x.created_at)));
+// Plan names the app knows. The limits themselves live in the database (supabase/usage-credit.sql),
+// where they are checked and recorded in one locked step, so a student can't skip or outrun them.
+export const PLANS = { free: 1, plus: 1, pro: 1 };
 
 // Which plan a student really has right now: a paid plan, else an unexpired free trial, else free.
 export function effectivePlan(row, now = Date.now()) {
-  if (row && PLANS[row.plan] && row.plan !== "free") return { plan: row.plan, trial: false };
-  if (row && PLANS[row.trial_plan] && row.trial_ends_at && Date.parse(row.trial_ends_at) > now)
+  if (row && Object.hasOwn(PLANS, row.plan || "") && row.plan !== "free") return { plan: row.plan, trial: false };
+  if (row && Object.hasOwn(PLANS, row.trial_plan || "") && row.trial_ends_at && Date.parse(row.trial_ends_at) > now)
     return { plan: row.trial_plan, trial: true, endsAt: row.trial_ends_at };
   return { plan: "free", trial: false };
 }
 
-// Checks the student's limits, then records this request.
+// Checks the student's limits and records this request, in one step inside the database (use_credit).
 // Returns null if OK, or { code, error, resetAt, plan }.
 // code: "paywall" (offer paid plans), "upsell" (Plus member out of Gold: offer Pro), "limit" (nothing to buy, just wait).
 // kind: "tin" | "iron" | "gold" (chat messages and AI edits), "memory", or "file" (reading an attachment).
+const KINDS = ["tin", "iron", "gold", "memory", "file"];
 export async function useCredit(sbUrl, sbAnon, token, kind) {
-  const h = { apikey: sbAnon, Authorization: `Bearer ${token}` };
   const paused = { code: "limit", error: "Usage limits aren't set up yet, so JobGoblin is paused for safety." }; // fail closed
-  const since = new Date(Date.now() - 864e5).toISOString();
-  const [r, p] = await Promise.all([
-    fetch(`${sbUrl}/rest/v1/ai_usage?select=kind,created_at&created_at=gte.${since}&order=created_at.desc&limit=2000`, { headers: h }).catch(() => null),
-    fetch(`${sbUrl}/rest/v1/plans?select=*`, { headers: h }).catch(() => null),
-  ]);
-  if (!r || !r.ok || !p || !p.ok) return paused;
-  const rows = await r.json();
-  const { plan } = effectivePlan((await p.json())[0]);
-  const L = PLANS[plan];
-  const now = Date.now();
-
-  if (kind === "memory") {
-    if (rows.filter((x) => x.kind === "memory" && Date.parse(x.created_at) > now - 36e5).length >= MEMORY_HOUR) return { code: "limit", plan, error: "Memory limit reached" };
-  } else if (kind === "file") {
-    const files = rows.filter((x) => x.kind === "file" && Date.parse(x.created_at) > now - 36e5);
-    if (files.length >= FILE_HOUR)
-      return { code: "limit", plan, resetAt: new Date(oldest(files) + 36e5).toISOString(), error: `You've uploaded ${FILE_HOUR} files in the last hour. Take a short break and try again.` };
-  } else {
-    const chat = rows.filter((x) => x.kind !== "memory" && x.kind !== "file");
-    const in5h = chat.filter((x) => Date.parse(x.created_at) > now - FIVE_H);
-    const gold5h = in5h.filter((x) => x.kind === "gold");
-    const reset = (list) => new Date(oldest(list) + FIVE_H).toISOString();
-    if (in5h.length >= L.chat5h)
-      return { code: "paywall", plan, resetAt: reset(in5h), error: `You've used your ${L.chat5h} free messages for now.` };
-    if (kind === "gold" && gold5h.length >= L.gold5h) {
-      const msg = `You've used your ${L.gold5h} Gold messages for now. Tin and Iron are still available.`;
-      return { code: plan === "free" ? "paywall" : plan === "plus" ? "upsell" : "limit", plan, resetAt: reset(gold5h), error: msg };
-    }
-    if (chat.length >= L.day)
-      return { code: plan === "free" ? "paywall" : "limit", plan, resetAt: new Date(oldest(chat) + 864e5).toISOString(),
-        error: plan === "free" ? `You've used today's ${L.day} free messages.` : "You've hit today's fair-use limit. Come back tomorrow!" };
-  }
-  const w = await fetch(`${sbUrl}/rest/v1/ai_usage`, {
-    method: "POST", headers: { ...h, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ kind }),
+  if (!KINDS.includes(kind)) return paused;
+  const r = await fetch(`${sbUrl}/rest/v1/rpc/use_credit`, {
+    method: "POST", headers: { apikey: sbAnon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ k: kind }),
   }).catch(() => null);
-  if (!w || !w.ok) return paused;
-  return null;
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!d || typeof d.ok !== "boolean") return paused;
+  if (d.ok) return null;
+  const plan = Object.hasOwn(PLANS, d.plan) ? d.plan : "free", L = d.limit, resetAt = d.resetAt || undefined;
+  switch (d.which) {
+    case "memory": return { code: "limit", plan, error: "Memory limit reached" };
+    case "file": return { code: "limit", plan, resetAt, error: `You've uploaded ${L} files in the last hour. Take a short break and try again.` };
+    case "chat5h": return { code: "paywall", plan, resetAt, error: `You've used your ${L} free messages for now.` };
+    case "gold5h": return { code: plan === "free" ? "paywall" : plan === "plus" ? "upsell" : "limit", plan, resetAt, error: `You've used your ${L} Gold messages for now. Tin and Iron are still available.` };
+    case "day": return { code: plan === "free" ? "paywall" : "limit", plan, resetAt, error: plan === "free" ? `You've used today's ${L} free messages.` : "You've hit today's fair-use limit. Come back tomorrow!" };
+    default: return paused;
+  }
 }
 
 // Never let anything that looks like a secret key reach the browser, even inside an error message.

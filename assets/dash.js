@@ -125,13 +125,57 @@ function skillsSec(p) {
 function todoSec(p) {
   const t = [...(p.todos || [])].sort((a, b) => a.done - b.done);
   return `<div class="sechead"><h2>Things to work on</h2><button class="btn sm quiet" data-act="suggest">${icon('bulb')}Suggest some</button></div>
-   ${t.length ? `<ul class="todos">${t.map((x) => `<li class="todo${x.done ? ' done' : ''}"><input type="checkbox" id="td-${x.id}" data-todo="${x.id}"${x.done ? ' checked' : ''}><label for="td-${x.id}">${esc(x.text)}</label><button class="iconbtn x" data-deltodo="${x.id}" aria-label="Remove ${esc(x.text)}">×</button></li>`).join('')}</ul>`
+   ${t.length ? `<ul class="todos">${t.map((x) => `<li class="todo${x.done ? ' done' : ''}"><input type="checkbox" id="td-${esc(x.id)}" data-todo="${esc(x.id)}"${x.done ? ' checked' : ''}><label for="td-${esc(x.id)}">${esc(x.text)}</label><button class="iconbtn x" data-deltodo="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">×</button></li>`).join('')}</ul>`
      : '<p class="empty-note">Add goals like "Ask a teacher to be a reference", or let JobGoblin suggest a few based on the jobs you want.</p>'}
    <form class="addline" id="dTodoForm" autocomplete="off"><input class="inp" id="dTodoIn" placeholder="Add something to work on" maxlength="140" aria-label="Add something to work on"><button class="btn sm">Add</button></form>`;
 }
+// Changing the free trial needs a 6-digit code from the owner's authenticator app. Supabase checks the code;
+// the database then only accepts the change from a login that passed that check in the last 10 minutes.
+// The first time, this also sets the app up. Resolves true once a code is accepted.
+async function ownerCode() {
+  const mfa = sb().auth.mfa, oops = () => { JG.toast('Couldn\'t reach the code check. Try again.'); return false; };
+  const { data: lf, error: le } = await mfa.listFactors();
+  if (le || !lf) return oops();
+  let factorId = ((lf.totp || [])[0] || {}).id, setup = null;
+  if (!factorId) {
+    // clear out any setup that was started and never finished, then start a new one
+    for (const f of (lf.all || []).filter((f) => f.factor_type === 'totp' && f.status !== 'verified')) await mfa.unenroll({ factorId: f.id });
+    const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: 'JobGoblin owner' });
+    if (error || !data) return oops();
+    setup = data.totp; factorId = data.id;
+  }
+  return new Promise((done) => {
+    let ok = false;
+    const key = setup ? esc(String(setup.secret || '').replace(/(.{4})/g, '$1 ').trim()) : '';
+    const d = JG.dialog(`<form class="codefm" autocomplete="off" novalidate><h2>${setup ? 'Set up your authenticator app' : 'Enter your code'}</h2>
+      ${setup ? `<p class="sub">You do this once. After that, changing the free trial asks for a code from your phone.</p>
+      <ol class="steps"><li>On your phone, open an authenticator app, like Google Authenticator or Microsoft Authenticator.</li>
+       <li>Add an account and scan this code.<img class="qr" src="${esc(setup.qr_code)}" alt="QR code to scan with your authenticator app" width="176" height="176">
+        <span class="hint">Can't scan it? Type this key into the app instead: <b class="key">${key}</b></span></li>
+       <li>Type the 6-digit code the app shows.</li></ol>`
+    : '<p class="sub">Open the authenticator app on your phone and type the 6-digit code for JobGoblin.</p>'}
+      <label class="fld">6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required></label>
+      <p class="errline" hidden></p><div class="acts"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${setup ? 'Finish setup and save' : 'Save'}</button></div></form>`);
+    const f = d.querySelector('form'), err = d.querySelector('.errline'), say = (m) => { err.hidden = !m; err.textContent = m || ''; };
+    d.addEventListener('close', () => done(ok));
+    f.code.focus();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = f.code.value.replace(/\D/g, '');
+      if (code.length !== 6) return say('Type the 6 digits the app shows.');
+      const btn = f.querySelector('.primary'); btn.disabled = true;
+      const { error } = await mfa.challengeAndVerify({ factorId, code });
+      btn.disabled = false;
+      if (error) { f.code.select(); return say('That code didn\'t work. Codes change every 30 seconds, so check the app and try again.'); }
+      ok = true; d.close();
+    });
+  });
+}
 function ownerSec() {
-  const o = JG.owner;
-  if (!o) return '';
+  const raw = JG.owner;
+  if (!raw) return '';
+  const num = (v) => (Number.isFinite(+v) ? Math.max(0, Math.round(+v)) : 0); // these are counts: never treat them as HTML
+  const o = { ...raw, trialDays: num(raw.trialDays) || 7, accounts: num(raw.accounts), setUp: num(raw.setUp), onTrial: num(raw.onTrial), paying: num(raw.paying) };
   const plan = o.trialPlan === 'plus' ? 'Plus' : 'Pro';
   const since = o.trialSince ? new Date(o.trialSince).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return `<div class="owner"><div class="sechead"><h2>Owner tools</h2></div>
@@ -141,6 +185,7 @@ function ownerSec() {
     <button class="btn sm primary" data-act="ownersave">Save</button></div>
    <p class="stat">${o.trialOn ? `On since ${since}. Accounts made after that get ${o.trialDays} days of ${plan}, once.` : 'Off. New accounts start on the free plan.'}</p>
    <p class="stat">${o.accounts} account${o.accounts === 1 ? '' : 's'}. ${o.setUp} finished setup, ${o.onTrial} on a trial, ${o.paying} paying.</p>
+   <p class="stat">${o.twoFactor ? 'Saving asks for a code from your authenticator app.' : 'Saving asks for a code from an authenticator app on your phone. You\'ll set that up the first time you save.'}</p>
    <p class="stat">You can also flip it in Supabase: Table Editor, then app_settings, then tick or untick trial_on.</p>
    <div class="btns" style="margin-top:10px"><button class="btn sm" data-act="preview">${icon('eye')}Preview the setup screens</button></div></div>`;
 }
@@ -334,9 +379,11 @@ root.addEventListener('click', async (e) => {
     }
     case 'ownersave': {
       const on = $('#oOn', root).checked, days = Math.max(1, Math.min(30, Math.round(+$('#oDays', root).value) || 7));
+      const plan_name = $('#oPlan', root).value;
       t.disabled = true;
-      const { data, error } = await sb().rpc('set_trial', { turn_on: on, days, plan_name: $('#oPlan', root).value });
-      if (error) JG.toast(error.message || 'Couldn\'t save that.');
+      if (!(await ownerCode())) return redraw('dOwner'); // closed without a working code: nothing changes
+      const { data, error } = await sb().rpc('set_trial', { turn_on: on, days, plan_name });
+      if (error) JG.toast(error.code === 'JG2FA' ? 'That code ran out. Save again and enter a new one.' : error.message || 'Couldn\'t save that.');
       else { JG.owner = data; JG.toast(on ? `Free trial is on: ${days} days for new accounts.` : 'Free trial is off.'); }
       return redraw('dOwner');
     }

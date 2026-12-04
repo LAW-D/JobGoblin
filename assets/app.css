@@ -323,6 +323,11 @@ a.navbtn{color:inherit;text-decoration:none}
 .drop2 span{color:var(--mute);font-size:14px}
 .okline{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:var(--soft);color:var(--brand);font-weight:600}
 .okline svg{width:20px;height:20px;flex:none}
+.codefm .steps{margin:0;padding-left:22px;display:grid;gap:10px;font-size:15px}
+.codefm .qr{display:block;margin:10px 0 8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
+.codefm .hint{display:block;font-size:13px;color:var(--mute)}
+.codefm .key{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.codefm input[name=code]{font-size:22px;letter-spacing:.3em;font-variant-numeric:tabular-nums;max-width:220px}
 .errline{padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-size:14px}
 .gift{position:relative;overflow:hidden;text-align:center;padding:10px 0 4px}
 .ob .pvtag{flex:none;padding:3px 10px;border-radius:999px;background:var(--gold-soft);color:light-dark(#7a5900,#e9c35b);font-weight:700;font-size:13px}
