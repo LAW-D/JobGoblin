@@ -4,7 +4,7 @@
 const JG = window.JG;
 const MAX = 3e6; // 3 MB, so uploads stay under the server's limit
 const ext = (n) => (String(n).split('.').pop() || '').toLowerCase();
-const friendly = (r) => r.data && r.data.error ? r.data.error : 'JobGoblin couldn\'t read that file. Try again.';
+const friendly = (r) => r.data && r.data.error ? r.data.error : 'Gobby couldn\'t read that file. Try again.';
 
 // Opens the file picker. Resolves to the chosen files (an empty list if the picker is closed).
 function pick(accept, multiple) {
@@ -76,7 +76,7 @@ function b64(bytes) {
 // Photos are shrunk to a sensible size before uploading.
 async function photo(file) {
   let bmp;
-  try { bmp = await createImageBitmap(file); } catch { throw new Error('JobGoblin can\'t open that picture. Try a JPG or PNG.'); }
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('Gobby can\'t open that picture. Try a JPG or PNG.'); }
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -97,7 +97,7 @@ const kindOf = (f) => {
   if (['txt', 'md', 'rtf'].includes(e) || t.startsWith('text/')) return 'text';
   return 'other';
 };
-const UNSUPPORTED = 'JobGoblin can read PDFs, Word files (.docx), text files and photos.';
+const UNSUPPORTED = 'Gobby can read PDFs, Word files (.docx), text files and photos.';
 
 // For chat attachments: returns the file's text.
 async function text(file) {

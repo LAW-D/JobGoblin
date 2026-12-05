@@ -70,14 +70,14 @@ function draw() {
    <div class="bpanel">
     <div class="btabs" role="tablist">
      <button role="tab" data-tab="edit" aria-selected="${tab === 'edit'}">Edit</button>
-     <button role="tab" data-tab="ask" aria-selected="${tab === 'ask'}">Ask JobGoblin</button>
+     <button role="tab" data-tab="ask" aria-selected="${tab === 'ask'}">Ask Gobby</button>
      <button role="tab" class="pv" data-tab="preview" aria-selected="${tab === 'preview'}">Preview</button>
     </div>
     <div class="bedit" id="bEdit"${tab === 'ask' ? ' hidden' : ''}></div>
     <div class="bchat" id="bChat"${tab !== 'ask' ? ' hidden' : ''}>
      <div class="thread" id="bThread" aria-live="polite"></div>
      <div><div class="quick" id="bQuick"></div>
-      <form class="bcomp" id="bAsk" autocomplete="off"><div class="box"><textarea id="bInput" rows="1" placeholder="Ask JobGoblin to change something" aria-label="Message JobGoblin about this ${doc.kind === 'resume' ? 'resume' : 'cover letter'}"></textarea>
+      <form class="bcomp" id="bAsk" autocomplete="off"><div class="box"><textarea id="bInput" rows="1" placeholder="Ask Gobby to change something" aria-label="Message Gobby about this ${doc.kind === 'resume' ? 'resume' : 'cover letter'}"></textarea>
       <button class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></form></div>
     </div>
    </div>
@@ -117,15 +117,15 @@ function drawForm() {
   if (!el) return;
   if (doc.kind === 'cover_letter') {
     el.innerHTML =
-      details('to', 'Who it\'s for', `<label class="fld">Job<select id="bJob">${jobOptions()}</select><small>Pick one of your saved jobs so JobGoblin can match the letter to it.</small></label>
+      details('to', 'Who it\'s for', `<label class="fld">Job<select id="bJob">${jobOptions()}</select><small>Pick one of your saved jobs so Gobby can match the letter to it.</small></label>
         ${fld('Hiring manager', 'recipient.name', c.recipient.name, { hint: 'if you know it' })}
         <div class="grid2">${fld('Their title', 'recipient.title', c.recipient.title)}${fld('Company', 'recipient.company', c.recipient.company)}</div>
         ${fld('Company address', 'recipient.address', c.recipient.address, { hint: 'optional' })}`) +
       details('letter', 'Letter', `${fld('Date', 'date', c.date)}${fld('Greeting', 'greeting', c.greeting)}
-        ${fld('Letter', 'paragraphs', c.paragraphs.join('\n\n'), { area: 1, rows: 14, kind: 'paras', hint: 'leave a blank line between paragraphs', ph: 'Write your letter here, or ask JobGoblin for a first draft.' })}
+        ${fld('Letter', 'paragraphs', c.paragraphs.join('\n\n'), { area: 1, rows: 14, kind: 'paras', hint: 'leave a blank line between paragraphs', ph: 'Write your letter here, or ask Gobby for a first draft.' })}
         ${fld('Closing', 'closing', c.closing)}`) +
       details('you', 'Your details', `${fld('Your name', 'name', c.name)}<div class="grid2">${fld('Email', 'email', c.email, { type: 'email' })}${fld('Phone', 'phone', c.phone, { type: 'tel' })}</div>${fld('City and state', 'location', c.location)}`) +
-      details('src', 'Resume JobGoblin uses', resumes.length ? `<label class="fld">Resume<select id="bRes">${resumes.map((r) => `<option value="${r.id}"${letterResume && letterResume.id === r.id ? ' selected' : ''}>${esc(r.title)}</option>`).join('')}</select><small>JobGoblin takes facts about you from this resume.</small></label>` : '<p class="empty-note">You don\'t have a resume yet. JobGoblin will ask you about your experience instead, or you can <a href="#/" data-act="newresume">make a resume first</a>.</p>');
+      details('src', 'Resume Gobby uses', resumes.length ? `<label class="fld">Resume<select id="bRes">${resumes.map((r) => `<option value="${r.id}"${letterResume && letterResume.id === r.id ? ' selected' : ''}>${esc(r.title)}</option>`).join('')}</select><small>Gobby takes facts about you from this resume.</small></label>` : '<p class="empty-note">You don\'t have a resume yet. Gobby will ask you about your experience instead, or you can <a href="#/" data-act="newresume">make a resume first</a>.</p>');
     return;
   }
   const sec = (k) => {
@@ -285,7 +285,7 @@ async function send(text) {
     doc.content = P().normalize(d.kind, { ...r.data.content, template: d.content.template });
     m.changed = labels(r.data.changed); m.note = r.data.note; undoMap.set(m, before);
     drawForm(); drawPreview(); flash(r.data.changed);
-    await saveNow(); await addVersion(`JobGoblin: ${r.data.note || 'edited'}`);
+    await saveNow(); await addVersion(`Gobby: ${r.data.note || 'edited'}`);
   }
   thread.push(m); keepThread(); drawThread();
 }
@@ -294,7 +294,7 @@ async function undo(i) {
   if (!before) return;
   doc.content = before; m.undone = true; undoMap.delete(m);
   drawForm(); drawPreview(); drawThread(); keepThread();
-  await saveNow(); await addVersion(`Undid JobGoblin's change${m.note ? ': ' + m.note : ''}`);
+  await saveNow(); await addVersion(`Undid Gobby's change${m.note ? ': ' + m.note : ''}`);
 }
 async function uploadInto() {
   const [f] = await JG.files.pick(JG.files.RESUME_TYPES);

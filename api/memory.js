@@ -2,10 +2,10 @@ import { originOk, useCredit, parseBody } from "./_guard.js";
 // Updates the short notes JobGoblin keeps about each student, after each reply.
 // Notes live in Supabase (table: memories). Each student can only read and change their own.
 
-const RULES = `You keep short memory notes about a student who uses JobGoblin, an AI career coach.
-Update the notes using the newest exchange. Keep only lasting facts the student said about themselves that would help future career coaching: name, school and grade or year, city, career goals, jobs or internships they want or applied to, skills, experience, availability, and preferences for how JobGoblin should help.
+const RULES = `You keep short memory notes about a student who uses Gobby, the AI career coach on JobGoblin.
+Update the notes using the newest exchange. Keep only lasting facts the student said about themselves that would help future career coaching: name, school and grade or year, city, career goals, jobs or internships they want or applied to, skills, experience, availability, and preferences for how Gobby should help.
 Never save passwords, ID or Social Security numbers, bank or card numbers, health details, or anything about other people's private lives.
-Do not save the advice JobGoblin gave. Do not guess. Remove anything the student says is no longer true.
+Do not save the advice Gobby gave. Do not guess. Remove anything the student says is no longer true.
 Write at most 12 short "- " bullet lines. Reply with ONLY the updated notes. If nothing should change, reply with the notes exactly as they are. If there is nothing worth remembering, reply with NONE.`;
 
 async function summarize(prompt) {
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
   const notes = (cur[0]?.notes || "").trim();
 
   const prompt = `Current notes:\n${notes || "(none yet)"}\n\nNewest exchange:\n` +
-    ex.map((m) => `${m.role === "assistant" ? "JobGoblin" : "Student"}: ${m.content.slice(0, 3000)}`).join("\n\n");
+    ex.map((m) => `${m.role === "assistant" ? "Gobby" : "Student"}: ${m.content.slice(0, 3000)}`).join("\n\n");
   let next = await summarize(prompt);
   if (next === null) return res.status(502).json({ error: "The AI did not answer" });
   if (/^NONE\.?$/i.test(next)) next = notes;

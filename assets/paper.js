@@ -61,7 +61,7 @@ function html(kind, content) {
   const c = normalize(kind, content), tpl = c.template, m = model(kind, c);
   if (kind === 'cover_letter') {
     const r = c.recipient, to = [r.name, r.title, r.company, r.address].filter((x) => x.trim());
-    const body = c.paragraphs.length ? c.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('') : '<p class="ph">Your letter will appear here. Ask JobGoblin for a first draft, or write it in the Edit tab.</p>';
+    const body = c.paragraphs.length ? c.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('') : '<p class="ph">Your letter will appear here. Ask Gobby for a first draft, or write it in the Edit tab.</p>';
     return `<div class="paper ${tpl}">${header(m, c, tpl)}<div class="letter"><p class="lh">${esc(c.date)}</p>${to.length ? `<div class="to">${to.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : ''}<p>${esc(c.greeting)}</p>${body}<p>${esc(c.closing)}</p><p class="sig">${m.name ? esc(m.name) : ''}</p></div></div>`;
   }
   const secs = m.sections.map((s) => `<section data-sec="${s.key}"><h2>${esc(s.title)}</h2>${

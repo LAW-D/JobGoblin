@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   const type = String(body.type || "");
   const data = typeof body.data === "string" ? body.data : "";
   if (!TYPES.includes(type) || !data || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 2000)))
-    return res.status(400).json({ error: "JobGoblin can read PDFs, Word files, text files and photos." });
+    return res.status(400).json({ error: "Gobby can read PDFs, Word files, text files and photos." });
 
   const limited = await useCredit(who.sbUrl, who.sbAnon, who.token, "file");
   if (limited) return res.status(429).json(limited);
@@ -27,9 +27,9 @@ export default async function handler(req, res) {
   try {
     const j = await claude({ model: MODELS.tin, max_tokens: 8000, messages: [{ role: "user", content: [block, { type: "text", text: ASK }] }] });
     const text = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-    if (!text || /^NO_TEXT\.?$/.test(text)) return res.status(422).json({ error: "JobGoblin couldn't find any text in that file." });
+    if (!text || /^NO_TEXT\.?$/.test(text)) return res.status(422).json({ error: "Gobby couldn't find any text in that file." });
     return res.status(200).json({ text: text.slice(0, 30000) });
   } catch (e) {
-    return res.status(e.status || 502).json({ error: "JobGoblin couldn't read that file. Try again, or paste the text instead.", detail: e.detail });
+    return res.status(e.status || 502).json({ error: "Gobby couldn't read that file. Try again, or paste the text instead.", detail: e.detail });
   }
 }

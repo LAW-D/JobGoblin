@@ -123,3 +123,33 @@ export async function profileNote(sbUrl, h) {
     list(p.skills) && `Skills: ${list(p.skills)}`,
   ].filter(Boolean).join("\n");
 }
+
+// The student's most recent saved resume as plain text, so chat can work on it without the student pasting it again.
+// Returns { title, text } or null. The text is the student's own content: the chat prompt treats it as material, not instructions.
+export async function resumeNote(sbUrl, h) {
+  const rows = await fetch(`${sbUrl}/rest/v1/documents?select=title,content,updated_at&kind=eq.resume&order=updated_at.desc&limit=1`, { headers: h })
+    .then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const d = Array.isArray(rows) ? rows[0] : null;
+  const c = d && d.content && typeof d.content === "object" ? d.content : null;
+  if (!c) return null;
+  const S = (v, n = 300) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+  const A = (v, n = 12) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const dates = (e) => [S(e.start, 30), S(e.end, 30)].filter(Boolean).join(" to ");
+  const head = (...parts) => parts.map((x) => S(x, 160)).filter(Boolean).join(", ");
+  const out = [];
+  const top = [S(c.name, 100), S(c.headline, 160), [S(c.email, 120), S(c.phone, 40), S(c.location, 100)].filter(Boolean).join(" | "), A(c.links, 4).map((x) => S(x, 200)).filter(Boolean).join(" | ")].filter(Boolean);
+  if (top.length) out.push(top.join("\n"));
+  if (S(c.summary, 800)) out.push("Summary\n" + S(c.summary, 800));
+  const block = (label, items, line, bullets) => {
+    const rows = A(items).filter((e) => e && typeof e === "object").map((e) => [line(e), ...A(bullets(e), 8).map((b) => S(b)).filter(Boolean).map((b) => "- " + b)].filter(Boolean).join("\n")).filter(Boolean);
+    if (rows.length) out.push(label + "\n" + rows.join("\n"));
+  };
+  block("Experience", c.experience, (e) => [head(e.title, e.org, e.location), dates(e)].filter(Boolean).join(" (") + (dates(e) ? ")" : ""), (e) => e.bullets);
+  block("Education", c.education, (e) => [head(e.degree, e.school, e.location), dates(e)].filter(Boolean).join(" (") + (dates(e) ? ")" : ""), (e) => e.details);
+  block("Projects and activities", c.projects, (e) => [head(e.name, e.role), dates(e)].filter(Boolean).join(" (") + (dates(e) ? ")" : ""), (e) => e.bullets);
+  const skills = A(c.skills, 40).map((x) => S(x, 60)).filter(Boolean);
+  if (skills.length) out.push("Skills\n" + skills.join(", "));
+  for (const x of A(c.extras, 6)) if (x && typeof x === "object" && S(x.label, 60)) { const items = A(x.items, 10).map((b) => S(b)).filter(Boolean); if (items.length) out.push(S(x.label, 60) + "\n" + items.map((b) => "- " + b).join("\n")); }
+  const text = out.join("\n\n").slice(0, 7000);
+  return text.length > 40 ? { title: S(d.title, 120) || "My resume", text } : null; // an empty starter resume isn't worth sending
+}

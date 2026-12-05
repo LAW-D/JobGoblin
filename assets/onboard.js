@@ -69,12 +69,12 @@ const extra = (key, base) => a[key].filter((x) => !base.includes(x));
 function pane() {
   const s = steps[at];
   if (s === 'welcome') return `<div class="hero"><svg class="gob" aria-hidden="true"><use href="#gob"/></svg>
-    <h2>Welcome to JobGoblin</h2><p class="lead">A few quick questions so JobGoblin's advice fits you. It takes about a minute, and you can change your answers later.</p></div>`;
+    <h2>Welcome to JobGoblin</h2><p class="lead">I'm Gobby, your career coach. A few quick questions so my advice fits you. It takes about a minute, and you can change your answers later.</p></div>`;
   if (s === 'looking') return `<h2>What are you looking for?</h2><p class="lead">Pick as many as you like.</p>${opt(LOOKING, 'looking_for')}
     <h3>Where are you in school?</h3>${opt(STAGES, 'stage', 1)}`;
   if (s === 'interests') {
     const base = INTERESTS.concat(extra('interests', INTERESTS));
-    return `<h2>What are you into?</h2><p class="lead">These help JobGoblin suggest jobs you'd actually like.</p>${opt(base, 'interests')}${own('interests', 'Something else you\'re into')}`;
+    return `<h2>What are you into?</h2><p class="lead">These help Gobby suggest jobs you'd actually like.</p>${opt(base, 'interests')}${own('interests', 'Something else you\'re into')}`;
   }
   if (s === 'careers') {
     const sug = [...new Set(a.interests.flatMap((i) => CAREERS[i] || []))];
@@ -86,7 +86,7 @@ function pane() {
   if (s === 'resume') {
     if (resumeDone) return `<h2>Got your resume</h2><p class="lead">It's in the resume builder now, ready to polish and download as a PDF or Word file.</p>
       <div class="okline">${check}<span>Imported from ${esc(resumeDone)}</span></div>`;
-    return `<h2>Do you have a resume?</h2><p class="lead">Upload it and JobGoblin turns it into an editable resume you can improve together. No resume yet? That's normal. JobGoblin can help you write your first one.</p>
+    return `<h2>Do you have a resume?</h2><p class="lead">Upload it and Gobby turns it into an editable resume you can improve together. No resume yet? That's normal. Gobby can help you write your first one.</p>
       ${upErr ? `<p class="errline">${esc(upErr)}</p>` : ''}
       <button type="button" class="drop2" data-act="pick"${uploading ? ' disabled' : ''}>${uploading ? `<span class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span><b>Reading your resume</b><span>This takes about 20 seconds.</span>`
         : `<svg aria-hidden="true"><use href="#i-upload"/></svg><b>Upload your resume</b><span>PDF, Word file or a photo. You can also drop it here.</span>`}</button>`;
