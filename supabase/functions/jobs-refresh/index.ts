@@ -5,8 +5,6 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   JSEARCH_API_KEY                 OpenWeb Ninja JSearch (Google for Jobs listings). Free plan: 200 requests a month.
 //   USAJOBS_API_KEY, USAJOBS_EMAIL  USAJOBS (federal jobs, including student and recent-graduate roles). Free.
-//   THE_MUSE_API_KEY (optional)      The Muse (entry-level jobs and internships). Free; works without a key (500 requests an hour), 3,600 an hour with one.
-//                                    Their terms ask us to link back to The Muse, so "Apply" opens the job's page on The Muse.
 // Optional: JSEARCH_DAILY (default 6) and JSEARCH_MONTHLY (default 190) caps on JSearch requests.
 
 const env = (k: string) => Deno.env.get(k) || "";
@@ -76,31 +74,6 @@ function fromUsaJobs(d: any, key: string): Row[] {
   });
 }
 
-// The Muse wants places written like "Miami, FL".
-export const museCity = (loc: unknown) => {
-  const [c, st] = String(loc || "").split(",").map((x) => x.trim());
-  if (!c) return "";
-  const city = c.toLowerCase().replace(/\b[a-z]/g, (m) => m.toUpperCase());
-  return st ? `${city}, ${st.length <= 3 ? st.toUpperCase() : st.toLowerCase().replace(/\b[a-z]/g, (m) => m.toUpperCase())}` : city;
-};
-// deno-lint-ignore no-explicit-any
-export function fromMuse(d: any, key: string): Row[] {
-  const list = Array.isArray(d?.results) ? d.results : [];
-  // deno-lint-ignore no-explicit-any
-  return list.map((j: any): Row => {
-    // deno-lint-ignore no-explicit-any
-    const locs = (Array.isArray(j.locations) ? j.locations : []).map((l: any) => String(l?.name || "")).filter(Boolean);
-    // deno-lint-ignore no-explicit-any
-    const levels = (Array.isArray(j.levels) ? j.levels : []).map((l: any) => String(l?.name || ""));
-    const remote = locs.some((l: string) => /remote/i.test(l));
-    return { source: "themuse", source_id: text(j.id, 300), title: text(j.name, 200), company: text(j.company?.name, 200),
-      location: text(locs.filter((l: string) => !/remote/i.test(l)).join("; ") || (remote ? "Remote" : ""), 200), remote,
-      job_type: levels.some((l: string) => /intern/i.test(l)) ? "Internship" : levels.some((l: string) => /entry/i.test(l)) ? "Entry level" : "",
-      salary: "", description: text(j.contents, 8000), apply_url: https(j.refs?.landing_page), publisher: "The Muse", search_key: key,
-      posted_at: day(j.publication_date), fetched_at: new Date().toISOString() };
-  });
-}
-
 export async function handle(req: Request) {
   const CORS = cors(req), json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -109,26 +82,21 @@ export async function handle(req: Request) {
   const who = /^Bearer\s+\S+/i.test(auth) ? await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: req.headers.get("apikey") || adminKey(), Authorization: auth } }).catch(() => null) : null;
   const u = who && who.ok ? await who.json().catch(() => null) : null;
   if (!u || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u.id || "")) return json({ error: "Log in first" }, 401);
-  // The Muse needs no key, so listings are always connected (set THE_MUSE_OFF=1 to turn it off).
-  const hasJ = !!env("JSEARCH_API_KEY"), hasU = !!env("USAJOBS_API_KEY") && !!env("USAJOBS_EMAIL"), hasM = env("THE_MUSE_OFF") !== "1";
-  if (!hasJ && !hasU && !hasM) return json({ connected: false, fetched: 0 });
+  const hasJ = !!env("JSEARCH_API_KEY"), hasU = !!env("USAJOBS_API_KEY") && !!env("USAJOBS_EMAIL");
+  if (!hasJ && !hasU) return json({ connected: false, fetched: 0 });
   try {
     const prof = ((await db(`profiles?select=location,looking_for,careers&user_id=eq.${u.id}`)) as { location: string; looking_for: string[]; careers: string[] }[])[0];
     const where = place(prof?.location), city = text(prof?.location, 120);
     if (!where) return json({ connected: true, needsLocation: true, fetched: 0 });
     const wants = (prof.looking_for || []).join(" ").toLowerCase(), career = word((prof.careers || [])[0]);
     const kind = /intern/.test(wants) ? "internship" : /summer/.test(wants) ? "summer" : "part time";
-    const plans: { key: string; src: "jsearch" | "usajobs" | "themuse"; url: string }[] = [];
+    const plans: { key: string; src: "jsearch" | "usajobs"; url: string }[] = [];
     if (hasJ) {
       const q = (t: string, types: string) => `https://api.openwebninja.com/jsearch/search-v2?query=${encodeURIComponent(`${t} jobs in ${city}`)}&employment_types=${types}&date_posted=month`;
       plans.push({ key: `${where}|${kind}`, src: "jsearch", url: q(kind, kind === "internship" ? "INTERN" : "PARTTIME,INTERN") });
       if (career) plans.push({ key: `${where}|${career}`, src: "jsearch", url: q(`${career} entry level`, "FULLTIME,PARTTIME,INTERN") });
     }
     if (hasU) plans.push({ key: `${where}|usajobs`, src: "usajobs", url: `https://data.usajobs.gov/api/Search?LocationName=${encodeURIComponent(city)}&Radius=50&HiringPath=${encodeURIComponent("student;graduates;public")}&DatePosted=30&ResultsPerPage=25` });
-    if (hasM && museCity(city)) {
-      const k = env("THE_MUSE_API_KEY");
-      plans.push({ key: `${where}|themuse`, src: "themuse", url: `https://www.themuse.com/api/public/jobs?page=0&descending=true&location=${encodeURIComponent(museCity(city))}&location=${encodeURIComponent("Flexible / Remote")}&level=${encodeURIComponent("Entry Level")}&level=Internship${k ? `&api_key=${encodeURIComponent(k)}` : ""}` });
-    }
 
     const dayAgo = new Date(Date.now() - 864e5).toISOString(), monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
     const recent = (await db(`job_searches?select=key&fetched_at=gte.${dayAgo}&key=in.(${plans.map((p) => `"${p.key.replace(/"/g, "")}"`).join(",")})`)) as { key: string }[];
@@ -146,12 +114,11 @@ export async function handle(req: Request) {
       await db("job_api_calls", "POST", { source: p.src });
       await db("job_searches?on_conflict=key", "POST", { key: p.key, fetched_at: new Date().toISOString(), results: 0, requested_by: u.id }, "resolution=merge-duplicates,return=minimal");
       mine++;
-      const headers: Record<string, string> = p.src === "jsearch" ? { "x-api-key": env("JSEARCH_API_KEY") } : p.src === "usajobs" ? { Host: "data.usajobs.gov", "User-Agent": env("USAJOBS_EMAIL"), "Authorization-Key": env("USAJOBS_API_KEY") } : { Accept: "application/json" };
-      const r = await fetch(p.url, { headers }).catch(() => null);
+      const r = await fetch(p.url, { headers: p.src === "jsearch" ? { "x-api-key": env("JSEARCH_API_KEY") } : { Host: "data.usajobs.gov", "User-Agent": env("USAJOBS_EMAIL"), "Authorization-Key": env("USAJOBS_API_KEY") } }).catch(() => null);
       if (!r || !r.ok) { console.error("jobs-refresh:", p.src, r ? r.status : "network"); skipped.push(p.src + " unavailable"); continue; }
       const data = await r.json().catch(() => null);
       const seen = new Set<string>();
-      const rows = (p.src === "jsearch" ? fromJSearch(data, p.key) : p.src === "usajobs" ? fromUsaJobs(data, p.key) : fromMuse(data, p.key)).filter((x) => x.source_id && x.title && x.apply_url && !seen.has(x.source_id) && seen.add(x.source_id)).slice(0, 40);
+      const rows = (p.src === "jsearch" ? fromJSearch(data, p.key) : fromUsaJobs(data, p.key)).filter((x) => x.source_id && x.title && x.apply_url && !seen.has(x.source_id) && seen.add(x.source_id)).slice(0, 40);
       if (rows.length) await db("job_listings?on_conflict=source,source_id", "POST", rows, "resolution=merge-duplicates,return=minimal");
       await db(`job_searches?key=eq.${encodeURIComponent(p.key)}`, "PATCH", { results: rows.length });
       fetched += rows.length;

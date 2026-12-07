@@ -11,7 +11,7 @@ alter table public.profiles add constraint profiles_location_size check (char_le
 
 create table if not exists public.job_listings (
   id uuid primary key default gen_random_uuid(),
-  source text not null check (source in ('jsearch', 'usajobs', 'themuse')),
+  source text not null check (source in ('jsearch', 'usajobs')),
   source_id text not null check (char_length(source_id) between 1 and 300),
   title text not null check (char_length(title) between 1 and 200),
   company text not null default '' check (char_length(company) <= 200),
@@ -113,7 +113,3 @@ end $$;
 
 revoke all on function public.jg_place(text), public.job_feed(integer), public.swipe_job(uuid, boolean) from public, anon;
 grant execute on function public.jg_place(text), public.job_feed(integer), public.swipe_job(uuid, boolean) to authenticated;
-
--- The Muse was added as a third source (Dec 2026). For a database made before that:
-alter table public.job_listings drop constraint if exists job_listings_source_check;
-alter table public.job_listings add constraint job_listings_source_check check (source in ('jsearch', 'usajobs', 'themuse'));
