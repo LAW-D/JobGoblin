@@ -1,0 +1,61 @@
+/* Resume builder: guided setup, follow-up prompts, awards lookup. Loaded after app.css. */
+
+/* the bar at the top of the Edit tab that starts the setup */
+.setupbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:0 0 6px;border:1px dashed var(--line);border-radius:12px;font-size:13px;color:var(--mute)}
+.setupbar span{flex:1;min-width:180px}
+
+/* the setup takes over the Edit tab: header, scrolling body, sticky footer */
+.bedit:has(.setup){padding:0;display:flex;flex-direction:column}
+.setup{display:flex;flex-direction:column;min-height:100%;flex:1}
+.setup .shead{padding:14px 16px 6px;position:sticky;top:0;background:var(--bg);z-index:1}
+.setup .sbar{height:4px;border-radius:4px;background:var(--soft);overflow:hidden}
+.setup .sbar span{display:block;height:100%;background:var(--brand);transition:width .2s}
+.setup .srow{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:13px;color:var(--mute)}
+.setup h3{margin:2px 0 0;font-size:20px;font-family:Gabarito,system-ui,sans-serif;font-weight:700}
+.setup .sbody{flex:1;display:grid;gap:12px;align-content:start;padding:8px 16px 20px}
+.setup .lead{margin:0;font-size:14px;line-height:1.5;color:var(--ink2)}
+.setup .sub{margin:0;font-size:13px;color:var(--mute);line-height:1.5}
+.setup .sfoot{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.setup .sfoot .grow{flex:1}
+.setup .sfoot .btn[disabled]{opacity:.5;cursor:default}
+
+/* one entry inside the setup */
+.scard{position:relative;display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.scard>.fld:first-child,.scard>.grid2:first-child{padding-right:34px}
+.scard .sdel{position:absolute;top:6px;right:6px;width:30px;height:30px;color:var(--mute)}
+.scard .sdel:hover{color:var(--bad)}
+
+/* tap-to-add examples */
+.schips{display:flex;flex-wrap:wrap;gap:6px}
+.schip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:13px;color:var(--ink)}
+.schip svg{width:14px;height:14px;flex:none}
+.schip:hover{border-color:var(--brand);color:var(--brand)}
+.schip.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand);font-weight:600}
+
+/* the end of the setup: what's there */
+.setup .sum{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.setup .sum li{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;font-size:14px}
+.setup .sum li+li{border-top:1px solid var(--line)}
+.setup .sum b{font-weight:600}.setup .sum b.none{font-weight:400;color:var(--mute)}
+
+/* follow-up questions under a thin entry */
+.probe{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--gold-soft);font-size:13px;line-height:1.45}
+.probe b{font-weight:600}
+.probe ul{margin:0;padding-left:18px}
+.probe .btn{justify-self:start;margin-top:2px}
+.kindpick select{max-width:260px}
+
+/* award lookup */
+.lookwrap{position:relative}
+.lookup{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;display:grid;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 10px 30px rgb(0 0 0/.15)}
+.lookup button{display:grid;gap:1px;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;font-size:14px;color:var(--ink)}
+.lookup button:hover,.lookup button:focus-visible{background:var(--soft);outline:none}
+.lookup button span{font-size:12px;color:var(--mute)}
+.lookup small{padding:4px 10px 2px;font-size:11px;color:var(--mute)}
+
+@media (max-width:600px){
+  .setup .shead{padding:12px 12px 6px}
+  .setup .sbody{padding:8px 12px 16px}
+  .setup .sfoot{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .setup .sfoot .btn{padding:0 12px}
+}

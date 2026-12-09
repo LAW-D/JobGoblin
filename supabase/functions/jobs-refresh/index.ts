@@ -6,6 +6,9 @@
 //   JSEARCH_API_KEY                 OpenWeb Ninja JSearch (Google for Jobs listings). Free plan: 200 requests a month.
 //   USAJOBS_API_KEY, USAJOBS_EMAIL  USAJOBS (federal jobs, including student and recent-graduate roles). Free.
 // Optional: JSEARCH_DAILY (default 6) and JSEARCH_MONTHLY (default 190) caps on JSearch requests.
+// Searches follow the student's careers and interests (job_queries() in supabase/job-match.sql turns them into search
+// phrases like "veterinary assistant"), plus one general search for the kind of job they want. At most 2 JSearch
+// requests per visit; topics rotate day by day so every interest gets its turn.
 
 const env = (k: string) => Deno.env.get(k) || "";
 const SITES = ["https://www.jobgoblin.org", "https://jobgoblin.org"];
@@ -26,6 +29,15 @@ async function db(path: string, method = "GET", body?: unknown, prefer = "return
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, { method, headers: adminHeaders({ Prefer: prefer }), body: body === undefined ? undefined : JSON.stringify(body) });
   if (!r.ok) throw new Error(`database ${r.status} on ${path.split("?")[0]}`);
   return method === "GET" ? r.json() : null;
+}
+// Search phrases for the student's careers and interests. Falls back to their own words if the database can't say.
+async function topicsFor(labels: string[]): Promise<string[]> {
+  const clean = labels.map((l) => word(l, 60)).filter(Boolean);
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/job_queries`, { method: "POST", headers: adminHeaders(), body: JSON.stringify({ labels: labels.slice(0, 30) }) });
+    if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d.map((x) => word(x, 60)).filter(Boolean).slice(0, 6); }
+  } catch { /* fall back */ }
+  return [...new Set(clean)].slice(0, 6);
 }
 async function count(path: string) {
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, { method: "HEAD", headers: adminHeaders({ Prefer: "count=exact", Range: "0-0" }) });
@@ -85,35 +97,41 @@ export async function handle(req: Request) {
   const hasJ = !!env("JSEARCH_API_KEY"), hasU = !!env("USAJOBS_API_KEY") && !!env("USAJOBS_EMAIL");
   if (!hasJ && !hasU) return json({ connected: false, fetched: 0 });
   try {
-    const prof = ((await db(`profiles?select=location,looking_for,careers&user_id=eq.${u.id}`)) as { location: string; looking_for: string[]; careers: string[] }[])[0];
+    const prof = ((await db(`profiles?select=location,looking_for,careers,interests&user_id=eq.${u.id}`)) as { location: string; looking_for: string[]; careers: string[]; interests: string[] }[])[0];
     const where = place(prof?.location), city = text(prof?.location, 120);
     if (!where) return json({ connected: true, needsLocation: true, fetched: 0 });
-    const wants = (prof.looking_for || []).join(" ").toLowerCase(), career = word((prof.careers || [])[0]);
-    const kind = /intern/.test(wants) ? "internship" : /summer/.test(wants) ? "summer" : "part time";
+    const wants = (prof.looking_for || []).join(" ").toLowerCase();
+    const fullOnly = /full/.test(wants) && !/part|summer|intern/.test(wants);
+    const kind = /intern/.test(wants) ? "internship" : /summer/.test(wants) ? "summer" : fullOnly ? "entry level" : "part time";
+    const types = kind === "internship" ? "INTERN" : fullOnly ? "FULLTIME" : /full/.test(wants) ? "FULLTIME,PARTTIME,INTERN" : "PARTTIME,INTERN";
     const plans: { key: string; src: "jsearch" | "usajobs"; url: string }[] = [];
     if (hasJ) {
-      const q = (t: string, types: string) => `https://api.openwebninja.com/jsearch/search-v2?query=${encodeURIComponent(`${t} jobs in ${city}`)}&employment_types=${types}&date_posted=month`;
-      plans.push({ key: `${where}|${kind}`, src: "jsearch", url: q(kind, kind === "internship" ? "INTERN" : "PARTTIME,INTERN") });
-      if (career) plans.push({ key: `${where}|${career}`, src: "jsearch", url: q(`${career} entry level`, "FULLTIME,PARTTIME,INTERN") });
+      const q = (t: string) => `https://api.openwebninja.com/jsearch/search-v2?query=${encodeURIComponent(`${t} jobs in ${city}`)}&employment_types=${types}&date_posted=month`;
+      // up to 2 topics from what they're into, a different pair each day, then the general search for their kind of job
+      const topics = await topicsFor([...(prof.careers || []), ...(prof.interests || [])].map(String).filter((x) => x.trim()).slice(0, 30));
+      const today = Math.floor(Date.now() / 864e5), picked = [...new Set([0, 1].map((i) => topics[(today + i) % (topics.length || 1)]).filter(Boolean))];
+      for (const t of picked) plans.push({ key: `${where}|${t}|${kind}`, src: "jsearch", url: q(`${t} ${kind}`) });
+      plans.push({ key: `${where}|${kind}`, src: "jsearch", url: q(kind) });
     }
     if (hasU) plans.push({ key: `${where}|usajobs`, src: "usajobs", url: `https://data.usajobs.gov/api/Search?LocationName=${encodeURIComponent(city)}&Radius=50&HiringPath=${encodeURIComponent("student;graduates;public")}&DatePosted=30&ResultsPerPage=25` });
 
     const dayAgo = new Date(Date.now() - 864e5).toISOString(), monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
     const recent = (await db(`job_searches?select=key&fetched_at=gte.${dayAgo}&key=in.(${plans.map((p) => `"${p.key.replace(/"/g, "")}"`).join(",")})`)) as { key: string }[];
     const todo = plans.filter((p) => !recent.some((r) => r.key === p.key));
-    let fetched = 0; const skipped: string[] = [];
+    let fetched = 0, jsearchNow = 0; const skipped: string[] = [];
     // one student can only start a few new searches a day, so nobody can drain the quota by changing their city over and over
     let mine = todo.length ? await count(`job_searches?select=key&requested_by=eq.${u.id}&fetched_at=gte.${dayAgo}`) : 0;
     for (const p of todo) {
       if (mine >= 4) { skipped.push("your daily limit"); break; }
       if (p.src === "jsearch") {
+        if (jsearchNow >= 2) continue; // the shared quota is small: 2 new JSearch requests per visit at most
         const [d, m] = await Promise.all([count(`job_api_calls?select=id&source=eq.jsearch&at=gte.${dayAgo}`), count(`job_api_calls?select=id&source=eq.jsearch&at=gte.${monthAgo}`)]);
         if (d >= (+env("JSEARCH_DAILY") || 6) || m >= (+env("JSEARCH_MONTHLY") || 190)) { skipped.push("quota"); continue; }
       }
       // count the call and mark the search BEFORE fetching, so a slow or failed request can't be repeated in a loop
       await db("job_api_calls", "POST", { source: p.src });
       await db("job_searches?on_conflict=key", "POST", { key: p.key, fetched_at: new Date().toISOString(), results: 0, requested_by: u.id }, "resolution=merge-duplicates,return=minimal");
-      mine++;
+      mine++; if (p.src === "jsearch") jsearchNow++;
       const r = await fetch(p.url, { headers: p.src === "jsearch" ? { "x-api-key": env("JSEARCH_API_KEY") } : { Host: "data.usajobs.gov", "User-Agent": env("USAJOBS_EMAIL"), "Authorization-Key": env("USAJOBS_API_KEY") } }).catch(() => null);
       if (!r || !r.ok) { console.error("jobs-refresh:", p.src, r ? r.status : "network"); skipped.push(p.src + " unavailable"); continue; }
       const data = await r.json().catch(() => null);

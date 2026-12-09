@@ -51,6 +51,10 @@ async function open(m) {
   dlg.addEventListener('drop', (e) => { const z = e.target.closest('.drop2'); if (z) { e.preventDefault(); z.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); } });
   draw();
   dlg.showModal();
+  // The survey opens on its own once per account. Mark it seen right away, so closing it any way at all
+  // (Esc, the phone's back gesture, closing the tab) never brings it back. Unfinished answers show up as
+  // a "Finish setting up" card on the dashboard instead.
+  if (mode === 'new' && !(JG.profile && JG.profile.onboarded_at)) JG.saveProfile({ onboarded_at: new Date().toISOString() });
   if (mode === 'new') {
     // New accounts get the free trial when the owner has it switched on (the database checks everything).
     const { data, error } = await JG.sb.rpc('claim_trial');
@@ -115,7 +119,7 @@ function foot() {
   if (s === 'resume') go = resumeDone ? (last ? 'Go to my dashboard' : 'Continue') : (last ? 'Skip for now' : 'Skip for now');
   if (s === 'gift') go = mode === 'preview' ? 'Finish preview' : 'Start using JobGoblin';
   if (mode === 'edit' && last) go = 'Save';
-  const extra = s === 'resume' && !resumeDone ? `<button type="button" class="btn" data-act="nores"${uploading ? ' disabled' : ''}>I don't have one yet</button>` : '';
+  const extra = '';
   return `${back}<div class="spacer"></div>${extra}<button type="button" class="btn primary big" data-act="next"${uploading ? ' disabled' : ''}>${go}</button>`;
 }
 function draw() {
@@ -181,6 +185,7 @@ async function close(done) {
   if (done && mode === 'new') patch.onboarded_at = new Date().toISOString();
   if (done || mode === 'new') await JG.saveProfile(patch);
   if (JG.views.dash && JG.views.dash.reload) JG.views.dash.reload();
+  if (done && JG.views.jobs && JG.views.jobs.changed) JG.views.jobs.changed();
 }
 
 JG.onboard = { open };

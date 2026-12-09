@@ -8,13 +8,17 @@ const STATUS = { saved: 'Saved', applied: 'Applied', interview: 'Interview', off
 const RANK = { interview: 0, offer: 1, applied: 2, saved: 3, closed: 4 };
 const DATE_LABEL = { saved: 'Apply by', applied: 'Follow up', interview: 'Interview', offer: 'Respond by', closed: 'Date' };
 let apps = [], jobs = [], docs = [], vcount = {}, filter = null, loaded = false, failed = false, toOwner = false;
+// page: 'home' (#/), 'jobs' (#/myjobs), 'docs' (#/docs). One view, one set of event handlers.
+let page = 'home', ideaList = [], sortKey = 'status', sortDir = 1;
+let jview = (() => { try { return localStorage.getItem('jg-jobs-view') || 'list'; } catch { return 'list'; } })();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).replace(/-/g, '').slice(0, 10);
 const icon = JG.icon;
 const fmtDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
 // ---------- loading ----------
-async function show() {
+async function show(pg) {
+  page = pg === 'jobs' || pg === 'docs' ? pg : 'home';
   draw();
   await load();
   if (current()) draw();
@@ -41,19 +45,31 @@ async function load() {
 }
 
 // ---------- drawing ----------
+const MBAR = (title) => `<div class="mbar"><button class="menu" data-act="menu" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>${title}</b></div>`;
+const ERR = () => (failed ? '<p class="errline">This page couldn\'t load. Refresh to try again.</p>' : '');
 function draw() {
   const p = JG.profile || {};
-  root.innerHTML = `<div class="vscroll"><div class="mbar"><button class="menu" data-act="menu" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>JobGoblin</b></div>
+  if (page === 'jobs') {
+    root.innerHTML = `<div class="vscroll">${MBAR('My jobs')}<div class="dash page">${ERR()}
+     <section class="sec" id="dJobs">${jobsSec()}</section>
+     <section class="sec" id="dApps">${appsSec()}</section></div></div>`;
+    return;
+  }
+  if (page === 'docs') {
+    root.innerHTML = `<div class="vscroll">${MBAR('Resumes')}<div class="dash page">${ERR()}<section class="sec" id="dDocs">${docsSec()}</section></div></div>`;
+    return;
+  }
+  root.innerHTML = `<div class="vscroll">${MBAR('JobGoblin')}
   <div class="dash">
    <div class="dtop" id="dTop">${top()}</div>
    <form class="ask" id="dAsk" autocomplete="off"><input id="dAskIn" placeholder="Ask Gobby anything about jobs, resumes or interviews" aria-label="Ask Gobby"><button class="send" aria-label="Ask Gobby"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+   <div class="ideas" id="dIdeas" aria-label="Things to ask Gobby">${ideas()}</div>
    <div id="dNext">${next()}</div>
-   ${failed ? '<p class="errline">Your dashboard couldn\'t load. Refresh the page to try again.</p>' : ''}
+   ${ERR()}
    <div class="dgrid">
     <div>
-     <section class="sec" id="dJobs">${jobsSec()}</section>
-      <section class="sec" id="dApps">${appsSec()}</section>
-     <section class="sec" id="dDocs">${docsSec()}</section>
+     <section class="sec" id="dJobsMini">${jobsMini()}</section>
+     <section class="sec" id="dDocsMini">${docsMini()}</section>
     </div>
     <div>
      <section class="sec side-sec about" id="dAbout">${aboutSec(p)}</section>
@@ -64,8 +80,13 @@ function draw() {
    </div>
   </div></div>`;
 }
-const SECS = { dTop: top, dNext: next, dJobs: jobsSec, dApps: appsSec, dDocs: docsSec, dAbout: () => aboutSec(JG.profile || {}), dSkills: () => skillsSec(JG.profile || {}), dTodo: () => todoSec(JG.profile || {}), dOwner: ownerSec };
-function redraw(...ids) { for (const id of ids) { const el = $('#' + id, root); if (el) el.innerHTML = SECS[id](); } }
+const SECS = { dTop: top, dNext: next, dIdeas: ideas, dJobs: jobsSec, dJobsMini: jobsMini, dApps: appsSec, dDocs: docsSec, dDocsMini: docsMini, dAbout: () => aboutSec(JG.profile || {}), dSkills: () => skillsSec(JG.profile || {}), dTodo: () => todoSec(JG.profile || {}), dOwner: ownerSec };
+// a change to jobs or documents also changes the dashboard's summaries and suggestions
+const ALSO = { dJobs: ['dJobsMini', 'dIdeas', 'dApps'], dDocs: ['dDocsMini', 'dIdeas'], dNext: ['dIdeas'], dAbout: ['dIdeas'], dApps: ['dJobsMini'] };
+function redraw(...ids) {
+  const all = new Set(); ids.forEach((id) => { all.add(id); (ALSO[id] || []).forEach((x) => all.add(x)); });
+  for (const id of all) { const el = $('#' + id, root); if (el) el.innerHTML = SECS[id](); }
+}
 
 function top() {
   const n = JG.name().split(' ')[0], pl = JG.plan;
@@ -74,10 +95,31 @@ function top() {
   const up = pl.plan === 'free' || pl.trial ? !$('#upBtn').hidden : false;
   return `<div><h1>${JG.hello()}${n ? ', ' + esc(n) : ''}.</h1><p class="planline">${line}</p></div>${up ? `<button class="btn quiet" data-act="upgrade">See plans</button>` : ''}`;
 }
+// Things to ask or do, next to the question bar. Built from what the student has, so they're never generic filler.
+const STAGE_WORDS = { high_school: 'a high school student', college: 'a college student', graduated: 'a recent graduate' };
+function ideas() {
+  if (!loaded) return '';
+  const p = JG.profile || {}, out = [], hasResume = docs.some((d) => d.kind === 'resume'), name = (j) => j.company || j.title;
+  const iv = jobs.find((j) => j.status === 'interview'), sv = jobs.find((j) => j.status === 'saved'), ap = jobs.find((j) => j.status === 'applied');
+  const who = STAGE_WORDS[p.stage] || 'a student', career = (p.careers || [])[0], interest = (p.interests || [])[0], kind = ((p.looking_for || [])[0] || 'part-time job').toLowerCase();
+  if (iv) out.push(['act', `Practice my ${name(iv)} interview`, 'practice:' + iv.id]);
+  out.push(hasResume ? ['ask', 'Review my resume', 'Review my resume. Tell me the 3 changes that would help most, starting with the biggest.'] : ['act', 'Build my resume with Gobby', 'newresume']);
+  if (sv && hasResume) out.push(['act', `Cover letter for ${name(sv)}`, 'letter:' + sv.id]);
+  if (career) out.push(['ask', `First steps toward ${career}`, `I'm ${who} and I want to become a ${career}. What can I do this month to get started?`]);
+  else if (interest) out.push(['ask', `Jobs that fit ${interest}`, `I'm ${who} interested in ${interest}. What ${kind}s fit that, and how do I get one?`]);
+  out.push(['go', 'Find jobs near me', '#/jobs']);
+  if (ap) out.push(['ask', `Follow up with ${name(ap)}`, `I applied to the ${ap.title} job${ap.company ? ' at ' + ap.company : ''}. Help me write a short, polite follow-up email.`]);
+  out.push(['ask', 'Answer "Tell me about yourself"', `Help me answer "Tell me about yourself" in an interview. I'm ${who}${career ? ` aiming for ${career}` : ''}.`]);
+  next(); // work out the next steps first so suggestions never repeat one
+  const steps = new Set(next.acts || []);
+  ideaList = out.filter(([k, , v]) => !(k === 'act' && steps.has(v))).slice(0, 4);
+  return ideaList.map(([k, label, v], i) => (k === 'go' ? `<a class="idea" href="${esc(v)}">${esc(label)}</a>`
+    : k === 'act' ? `<button type="button" class="idea" data-act="${esc(v)}">${esc(label)}</button>` : `<button type="button" class="idea" data-idea="${i}">${esc(label)}</button>`)).join('');
+}
 function next() {
   if (!loaded) return '';
   const p = JG.profile, s = [], hasResume = docs.some((d) => d.kind === 'resume');
-  if (p !== undefined && !(p && p.onboarded_at)) s.push(['Finish setting up', 'Tell Gobby what you\'re looking for so its advice fits you.', 'Continue', 'setup']);
+  if (p !== undefined && !JG.setupDone(p)) s.push(['Finish setting up', 'Tell Gobby what you\'re looking for so its advice fits you.', 'Continue', 'setup']);
   if (!hasResume) s.push(['Make your resume', 'Upload the one you have, or build one with Gobby in a few minutes.', 'Start a resume', 'newresume']);
   if (!jobs.length) s.push(['Save a job you want', 'Track it from saved to offer, and get help applying.', 'Add a job', 'addjob']);
   const iv = jobs.find((j) => j.status === 'interview');
@@ -85,34 +127,80 @@ function next() {
   const nl = jobs.find((j) => j.status === 'saved' && !docs.some((d) => d.kind === 'cover_letter' && d.job_id === j.id));
   if (hasResume && nl) s.push([`Write a cover letter for ${esc(nl.company || nl.title)}`, 'Gobby drafts it from your resume and the job.', 'Write it', 'letter:' + nl.id]);
   if (hasResume && jobs.length && !(p && p.skills && p.skills.length)) s.push(['List your skills', 'They help Gobby match you to the right jobs.', 'Add skills', 'skills']);
+  next.acts = s.slice(0, 3).map((x) => x[3]);
   if (!s.length) return '';
   return `<div class="next">${s.slice(0, 3).map(([t, d, b, act], i) => `<div class="step"><span class="ring" aria-hidden="true"></span><div><b>${t}</b><span>${d}</span></div><button class="btn sm${i === 0 ? ' primary' : ''}" data-act="${act}">${b}</button></div>`).join('')}</div>`;
 }
-function jobsSec() {
-  const head = `<div class="sechead"><h2>Jobs you're going after</h2><div class="btns"><a class="btn sm" href="#/jobs">${icon('search')}Find jobs</a><button class="btn sm primary" data-act="addjob">${icon('plus')}Add a job</button></div></div>`;
+// ---------- dashboard summaries (the full lists live on My jobs and Resumes) ----------
+function trackHTML(count) {
+  return `<ol class="track" aria-label="Your job search">${STAGES.map(([k, l]) => `<li class="${k}${count[k] ? ' has' : ''}"><button data-stage="${k}" aria-pressed="${page === 'jobs' && filter === k}" aria-label="${count[k] || 0} ${l}"><span class="n">${count[k] || 0}</span><span class="lab">${l}</span></button></li>`).join('')}</ol>`;
+}
+const counts = () => { const c = {}; jobs.forEach((j) => { c[j.status] = (c[j.status] || 0) + 1; }); return c; };
+function jobsMini() {
+  const head = `<div class="sechead"><h2>Jobs</h2><div class="btns"><a class="btn sm" href="#/myjobs">Open My jobs</a></div></div>`;
   if (!loaded) return head + '<p class="empty-note">Loading…</p>';
-  const count = {}; jobs.forEach((j) => { count[j.status] = (count[j.status] || 0) + 1; });
-  const track = `<ol class="track" aria-label="Your job search">${STAGES.map(([k, l]) => `<li class="${k}${count[k] ? ' has' : ''}"><button data-stage="${k}" aria-pressed="${filter === k}" aria-label="${count[k] || 0} ${l}"><span class="n">${count[k] || 0}</span><span class="lab">${l}</span></button></li>`).join('')}</ol>`;
-  if (!jobs.length) return head + track + '<p class="empty-note">Save the jobs you want. For each one, Gobby can write the cover letter, tailor your resume and run a practice interview.</p>';
-  const list = jobs.filter((j) => (filter ? j.status === filter : true)).sort((a, b) => RANK[a.status] - RANK[b.status] || Date.parse(b.updated_at) - Date.parse(a.updated_at));
-  return head + track + (list.length ? `<ul class="jobs">${list.map(jobRow).join('')}</ul>` : `<p class="empty-note">No jobs at ${STATUS[filter].toLowerCase()} yet.</p>`) +
-    (filter ? `<button class="btn sm quiet" data-act="allfilter">Show all jobs</button>` : '');
+  if (!jobs.length) return head + trackHTML({}) + `<p class="empty-note">Nothing saved yet. Swipe through jobs near you, or add one you found yourself.</p><div class="btns row"><a class="btn sm primary" href="#/jobs">${icon('search')}Find jobs</a><button class="btn sm" data-act="addjob">${icon('plus')}Add a job</button></div>`;
+  const soon = jobs.filter((j) => j.next_date && j.status !== 'closed').sort((a, b) => a.next_date.localeCompare(b.next_date)).slice(0, 3);
+  const ready = apps.filter((a) => a.status === 'ready').length;
+  return head + trackHTML(counts()) +
+    (ready ? `<a class="readyline" href="#/myjobs">${icon('check')}${ready} application${ready === 1 ? '' : 's'} ready to review</a>` : '') +
+    (soon.length ? `<ul class="soon">${soon.map((j) => `<li><span class="d">${fmtDate(j.next_date)}</span><span><b>${DATE_LABEL[j.status]}</b> · ${esc(j.title)}${j.company ? ', ' + esc(j.company) : ''}</span></li>`).join('')}</ul>` : '');
+}
+function docsMini() {
+  const head = `<div class="sechead"><h2>Resumes</h2><div class="btns"><a class="btn sm" href="#/docs">Open Resumes</a></div></div>`;
+  if (!loaded) return head + '<p class="empty-note">Loading…</p>';
+  if (!docs.length) return head + `<p class="empty-note">No resume yet. Upload yours or build one with Gobby.</p><div class="btns row"><button class="btn sm primary" data-act="newresume">${icon('plus')}New resume</button><button class="btn sm" data-act="upload">${icon('upload')}Upload</button></div>`;
+  return head + `<ul class="docs mini">${docs.slice(0, 3).map(docRow).join('')}</ul>` + (docs.length > 3 ? `<a class="morelink" href="#/docs">All ${docs.length} documents</a>` : '');
+}
+const VIEWS3 = [['list', 'List'], ['board', 'Board'], ['table', 'Table']];
+function jobsSec() {
+  const head = `<div class="sechead"><h2 class="ptitle">My jobs</h2><div class="btns"><a class="btn sm" href="#/jobs">${icon('search')}Find jobs</a><button class="btn sm primary" data-act="addjob">${icon('plus')}Add a job</button></div></div>`;
+  if (!loaded) return head + '<p class="empty-note">Loading…</p>';
+  if (!jobs.length) return head + trackHTML({}) + '<p class="empty-note">Save the jobs you want. For each one, Gobby can write the cover letter, tailor your resume and run a practice interview.</p>';
+  const seg = `<div class="seg vsw" role="radiogroup" aria-label="View">${VIEWS3.map(([k, l]) => `<button type="button" role="radio" aria-checked="${jview === k}" data-view="${k}">${l}</button>`).join('')}</div>`;
+  const list = jobs.filter((j) => (filter && jview !== 'board' ? j.status === filter : true));
+  const body = jview === 'board' ? boardHTML() : !list.length ? `<p class="empty-note">No jobs at ${STATUS[filter].toLowerCase()} yet.</p>` : jview === 'table' ? tableHTML(list) : `<ul class="jobs">${list.sort(byStatus).map(jobRow).join('')}</ul>`;
+  return head + `<div class="jtools">${seg}${filter && jview !== 'board' ? `<button class="btn sm quiet" data-act="allfilter">${STATUS[filter]} only · show all</button>` : ''}</div>` + (jview === 'board' ? '' : trackHTML(counts())) + body;
+}
+const byStatus = (a, b) => RANK[a.status] - RANK[b.status] || Date.parse(b.updated_at) - Date.parse(a.updated_at);
+const statusSelect = (j, cls = '') => `<select class="pill s-${j.status}${cls}" data-status="${j.id}" aria-label="Status for ${esc(j.title)}">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}"${k === j.status ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+const dotsBtn = (j) => `<div class="menuwrap"><button class="iconbtn" data-jmenu="${j.id}" aria-haspopup="menu" aria-label="More for ${esc(j.title)}">${icon('dots')}</button></div>`;
+function boardHTML() {
+  const cols = [...STAGES, ['closed', 'Closed']];
+  return `<div class="board">${cols.map(([k, l]) => {
+    const items = jobs.filter((j) => j.status === k).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+    return `<section class="col c-${k}" data-col="${k}" aria-label="${l}"><h3>${l}<span>${items.length}</span></h3><ul>${items.map((j) => `<li class="card" draggable="true" data-card="${j.id}">
+      <button type="button" class="ct" data-act="editjob:${j.id}">${esc(j.title)}</button>
+      <div class="c">${esc([j.company, j.location].filter(Boolean).join(', ')) || '&nbsp;'}</div>
+      ${j.next_date ? `<div class="when">${DATE_LABEL[j.status]}: ${fmtDate(j.next_date)}</div>` : ''}
+      <div class="cfoot">${statusSelect(j, ' sm')}${dotsBtn(j)}</div></li>`).join('')}</ul>${k === 'saved' ? `<button class="addcard" data-act="addjob">${icon('plus')}Add a job</button>` : ''}</section>`;
+  }).join('')}</div>`;
+}
+const COLS = [['title', 'Job'], ['company', 'Company'], ['status', 'Status'], ['next_date', 'Next step'], ['location', 'Location'], ['updated_at', 'Updated']];
+function tableHTML(list) {
+  const val = (j, k) => (k === 'status' ? RANK[j.status] : (j[k] || '').toString().toLowerCase());
+  const rows = [...list].sort((a, b) => { const x = val(a, sortKey), y = val(b, sortKey); return (x === y ? 0 : x === '' ? 1 : y === '' ? -1 : x < y ? -1 : 1) * (x === '' || y === '' ? 1 : sortDir); });
+  return `<div class="tablewrap"><table class="jt"><thead><tr>${COLS.map(([k, l]) => `<th aria-sort="${sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-sort="${k}">${l}${sortKey === k ? `<span aria-hidden="true">${sortDir > 0 ? ' ↑' : ' ↓'}</span>` : ''}</button></th>`).join('')}<th><span class="sr">Actions</span></th></tr></thead>
+  <tbody>${rows.map((j) => `<tr data-job="${j.id}"><td><button type="button" class="ct" data-act="editjob:${j.id}">${esc(j.title)}</button></td><td>${esc(j.company || '')}</td><td>${statusSelect(j, ' sm')}</td>
+   <td>${j.next_date ? `${DATE_LABEL[j.status]}: ${fmtDate(j.next_date)}` : ''}</td><td>${esc(j.location || '')}</td><td>${JG.ago(j.updated_at)}</td><td>${dotsBtn(j)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const jobRow = (j) => `<li class="job" data-job="${j.id}">
-  <div class="pillwrap"><select class="pill s-${j.status}" data-status="${j.id}" aria-label="Status for ${esc(j.title)}">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}"${k === j.status ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div class="pillwrap">${statusSelect(j)}</div>
   <div class="info"><div class="t">${esc(j.title)}</div><div class="c">${esc([j.company, j.location].filter(Boolean).join(', ')) || 'Add the company'}</div>${j.next_date ? `<div class="when">${DATE_LABEL[j.status]}: ${fmtDate(j.next_date)}</div>` : ''}</div>
   <div class="rowacts"><div class="menuwrap"><button class="iconbtn" data-jmenu="${j.id}" aria-haspopup="menu" aria-label="More for ${esc(j.title)}">${icon('dots')}</button></div></div></li>`;
+const docRow = (d) => {
+  const j = jobs.find((x) => x.id === d.job_id), n = vcount[d.id] || 1;
+  const what = j ? `For ${esc(j.title)}${j.company ? ' at ' + esc(j.company) : ''}. ` : '';
+  return `<li class="doc"><div class="ico${d.kind === 'cover_letter' ? ' letter' : ''}">${icon(d.kind === 'resume' ? 'file' : 'letter')}</div>
+    <div><a class="t" href="#/doc/${d.id}">${esc(d.title)}</a><div class="c">${what}Edited ${JG.ago(d.updated_at)}${n > 1 ? `, ${n} versions` : ''}.</div></div>
+    <div class="rowacts"><a class="btn sm" href="#/doc/${d.id}">Open</a><div class="menuwrap"><button class="iconbtn" data-dmenu="${d.id}" aria-haspopup="menu" aria-label="More for ${esc(d.title)}">${icon('dots')}</button></div></div></li>`;
+};
 function docsSec() {
-  const head = `<div class="sechead"><h2>Resumes and cover letters</h2><div class="btns"><button class="btn sm" data-act="newresume">${icon('plus')}New resume</button><button class="btn sm" data-act="upload">${icon('upload')}Upload resume</button><button class="btn sm" data-act="newletter">${icon('letter')}Cover letter</button></div></div>`;
+  const head = `<div class="sechead"><h2 class="ptitle">Resumes</h2><div class="btns"><button class="btn sm primary" data-act="newresume">${icon('plus')}New resume</button><button class="btn sm" data-act="upload">${icon('upload')}Upload resume</button><button class="btn sm" data-act="newletter">${icon('letter')}Cover letter</button></div></div>`;
   if (!loaded) return head + '<p class="empty-note">Loading…</p>';
   if (!docs.length) return head + '<p class="empty-note">Build a resume and cover letters here, then download them as PDF or Word files. Gobby writes and polishes them with you, and keeps every version.</p>';
-  return head + `<ul class="docs">${docs.map((d) => {
-    const j = jobs.find((x) => x.id === d.job_id), n = vcount[d.id] || 1;
-    const what = (d.kind === 'resume' ? 'Resume' : 'Cover letter') + (j ? ` for ${esc(j.title)}${j.company ? ' at ' + esc(j.company) : ''}` : '');
-    return `<li class="doc"><div class="ico${d.kind === 'cover_letter' ? ' letter' : ''}">${icon(d.kind === 'resume' ? 'file' : 'letter')}</div>
-      <div><a class="t" href="#/doc/${d.id}">${esc(d.title)}</a><div class="c">${what}. Edited ${JG.ago(d.updated_at)}${n > 1 ? `, ${n} versions` : ''}.</div></div>
-      <div class="rowacts"><a class="btn sm" href="#/doc/${d.id}">Open</a><div class="menuwrap"><button class="iconbtn" data-dmenu="${d.id}" aria-haspopup="menu" aria-label="More for ${esc(d.title)}">${icon('dots')}</button></div></div></li>`;
-  }).join('')}</ul>`;
+  const group = (kind, label) => { const g = docs.filter((d) => d.kind === kind); return g.length ? `<h3 class="grp">${label}<span>${g.length}</span></h3><ul class="docs">${g.map(docRow).join('')}</ul>` : ''; };
+  return head + group('resume', 'Resumes') + group('cover_letter', 'Cover letters');
 }
 function aboutSec(p) {
   const rows = [['Looking for', p.looking_for], ['Interests', p.interests], ['Careers you\'re considering', p.careers], ['What matters most', p.goals]].filter(([, v]) => v && v.length);
@@ -208,7 +296,7 @@ async function prepare(job, o = {}) {
   if (current()) redraw('dApps', 'dDocs');
   if (!r.ok) { if (!o.quiet || r.data.code === 'noresume') JG.toast(r.data.error || 'Couldn\'t get that application ready.', r.data.code === 'paywall' || r.data.code === 'upsell' ? { action: 'See plans', onAction: JG.upgrade } : r.data.code === 'noresume' ? { action: 'Make a resume', onAction: newResume } : {}); return false; }
   const app = apps.find((x) => x.job_id === job.id);
-  if (!o.quiet) JG.toast(`Your application for ${job.company || job.title} is ready.`, app ? { action: 'Review', onAction: () => { JG.go('#/'); reviewDialog(app); } } : {});
+  if (!o.quiet) JG.toast(`Your application for ${job.company || job.title} is ready.`, app ? { action: 'Review', onAction: () => { JG.go('#/myjobs'); reviewDialog(app); } } : {});
   return true;
 }
 // Pro autopilot: once a day, take the best-matching new listings, save them and prepare each application.
@@ -466,7 +554,13 @@ root.addEventListener('click', async (e) => {
   const t = e.target.closest('button,a');
   if (!t) { closeMenus(); return; }
   if (!t.closest('.pop') && !t.dataset.jmenu && !t.dataset.dmenu) closeMenus();
-  if (t.dataset.stage) { filter = filter === t.dataset.stage ? null : t.dataset.stage; redraw('dJobs'); return; }
+  if (t.dataset.stage) {
+    if (page !== 'jobs') { filter = t.dataset.stage; return JG.go('#/myjobs'); }
+    filter = filter === t.dataset.stage ? null : t.dataset.stage; redraw('dJobs'); return;
+  }
+  if (t.dataset.view) { jview = t.dataset.view; try { localStorage.setItem('jg-jobs-view', jview); } catch {} redraw('dJobs'); return; }
+  if (t.dataset.sort) { const k = t.dataset.sort; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; redraw('dJobs'); return; }
+  if (t.dataset.idea !== undefined) { const x = ideaList[+t.dataset.idea]; if (x) JG.startChat(x[2]); return; }
   if (t.dataset.jmenu) {
     const j = jobs.find((x) => x.id === t.dataset.jmenu);
     return menu(t, [['Apply with Gobby', 'target', 'apply:' + j.id], ['Write a cover letter', 'letter', 'letter:' + j.id], ['Tailor my resume to it', 'target', 'tailor:' + j.id], ['Practice the interview', 'chat', 'practice:' + j.id],
@@ -483,7 +577,7 @@ root.addEventListener('click', async (e) => {
   switch (act) {
     case 'menu': return JG.sideOpen(true);
     case 'upgrade': return JG.upgrade();
-    case 'setup': case 'editprofile': return JG.onboard && JG.onboard.open(act === 'editprofile' && JG.profile && JG.profile.onboarded_at ? 'edit' : undefined);
+    case 'setup': case 'editprofile': return JG.onboard && JG.onboard.open(act === 'editprofile' && JG.setupDone(JG.profile) ? 'edit' : undefined);
     case 'newresume': return newResume();
     case 'upload': return uploadResume(t);
     case 'newletter': return letterDialog();
@@ -574,16 +668,24 @@ root.addEventListener('click', async (e) => {
     }
   }
 });
+async function setStatus(j, v) {
+  if (!j || !STATUS[v] || j.status === v) return true;
+  const at = new Date().toISOString();
+  if ((await sb().from('jobs').update({ status: v, updated_at: at }).eq('id', j.id)).error) { JG.toast('Couldn\'t update that job.'); return false; }
+  j.status = v; j.updated_at = at; redraw('dJobs', 'dNext');
+  if (v === 'offer') JG.toast('An offer! Nice work. Ask Gobby if you want help responding.');
+  return true;
+}
+// Board: drag a card to another column (the status menu on each card does the same without a mouse)
+let dragId = null;
+root.addEventListener('dragstart', (e) => { const c = e.target.closest && e.target.closest('[data-card]'); if (!c) return; dragId = c.dataset.card; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch {} });
+root.addEventListener('dragend', () => { dragId = null; $$('.dragging,.col.over', root).forEach((x) => x.classList.remove('dragging', 'over')); });
+root.addEventListener('dragover', (e) => { const col = dragId && e.target.closest && e.target.closest('[data-col]'); if (!col) return; e.preventDefault(); $$('.col.over', root).forEach((x) => x !== col && x.classList.remove('over')); col.classList.add('over'); });
+root.addEventListener('drop', async (e) => { const col = dragId && e.target.closest && e.target.closest('[data-col]'); if (!col) return; e.preventDefault(); const j = jobs.find((x) => x.id === dragId); dragId = null; col.classList.remove('over'); if (j) await setStatus(j, col.dataset.col); });
 root.addEventListener('change', async (e) => {
   const t = e.target;
   if (t.id === 'apAuto') { if (!(await JG.saveProfile({ autopilot: t.checked }))) { t.checked = !t.checked; return; } JG.toast(t.checked ? 'Autopilot is on.' : 'Autopilot is off.'); redraw('dApps'); if (t.checked) autopilot(true); return; }
-  if (t.dataset.status) {
-    const j = jobs.find((x) => x.id === t.dataset.status);
-    const at = new Date().toISOString();
-    if ((await sb().from('jobs').update({ status: t.value, updated_at: at }).eq('id', j.id)).error) { JG.toast('Couldn\'t update that job.'); t.value = j.status; return; }
-    j.status = t.value; j.updated_at = at; redraw('dJobs', 'dNext');
-    if (t.value === 'offer') JG.toast('An offer! Nice work. Ask Gobby if you want help responding.');
-  }
+  if (t.dataset.status) { const j = jobs.find((x) => x.id === t.dataset.status); if (j && !(await setStatus(j, t.value))) t.value = j.status; }
   if (t.dataset.todo) {
     await JG.saveProfile({ todos: (JG.profile.todos || []).map((x) => (x.id === t.dataset.todo ? { ...x, done: t.checked } : x)) });
     redraw('dTodo');
@@ -610,5 +712,5 @@ root.addEventListener('submit', async (e) => {
 });
 document.addEventListener('click', (e) => { if (!root.hidden && !e.target.closest('.menuwrap')) closeMenus(); });
 
-JG.views.dash = { show, showOwner, prepareById: async (id) => { await load(); const j = jobs.find((x) => x.id === id); return j ? prepare(j) : false; }, canPrepare: paid, leave: closeMenus, planChanged: () => redraw('dTop'), newResume, newLetter: () => (loaded ? letterDialog() : show().then(letterDialog)), uploadResume, reload: async () => { await load(); if (current()) draw(); } };
+JG.views.dash = { show, showOwner, prepareById: async (id) => { await load(); const j = jobs.find((x) => x.id === id); return j ? prepare(j) : false; }, canPrepare: paid, leave: closeMenus, planChanged: () => redraw('dTop', 'dApps'), newResume, newLetter: () => (loaded ? letterDialog() : show().then(letterDialog)), uploadResume, reload: async () => { await load(); if (current()) draw(); } };
 })();

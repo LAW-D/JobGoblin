@@ -7,20 +7,22 @@ import { useCredit, parseBody, student, claude, MODELS, profileNote } from "./_g
 // ---------- document shapes (the server always cleans what the AI returns) ----------
 const S = (v, max = 300) => (typeof v === "string" ? v.replace(/\u0000/g, "").replace(/[ \t]+\n/g, "\n").trim().slice(0, max) : "");
 const L = (v, f, max) => (Array.isArray(v) ? v.map(f).filter((x) => x && (typeof x !== "object" || Object.values(x).some((y) => (Array.isArray(y) ? y.length : y)))).slice(0, max) : []);
-const SECTIONS = ["summary", "experience", "education", "projects", "skills", "extras"];
+const SECTIONS = ["summary", "experience", "education", "projects", "skills", "awards", "extras"];
+const KINDS = ["", "volunteer", "activity"];
 const TEMPLATES = ["classic", "modern", "compact"];
 
 export function cleanResume(c = {}) {
-  const order = L(c.order, (x) => (SECTIONS.includes(x) ? x : ""), 6);
+  const order = L(c.order, (x) => (SECTIONS.includes(x) ? x : ""), SECTIONS.length);
   return {
     template: TEMPLATES.includes(c.template) ? c.template : "classic",
     name: S(c.name, 100), headline: S(c.headline, 160), email: S(c.email, 120), phone: S(c.phone, 40), location: S(c.location, 100),
     links: L(c.links, (x) => S(x, 200), 4),
     summary: S(c.summary, 800),
-    experience: L(c.experience, (e) => e && ({ title: S(e.title, 120), org: S(e.org, 120), location: S(e.location, 100), start: S(e.start, 30), end: S(e.end, 30), bullets: L(e.bullets, (b) => S(b, 300), 8) }), 12),
+    experience: L(c.experience, (e) => e && ({ title: S(e.title, 120), org: S(e.org, 120), location: S(e.location, 100), start: S(e.start, 30), end: S(e.end, 30), bullets: L(e.bullets, (b) => S(b, 300), 8), kind: KINDS.includes(e.kind) ? e.kind : "" }), 16),
     education: L(c.education, (e) => e && ({ school: S(e.school, 140), degree: S(e.degree, 160), location: S(e.location, 100), start: S(e.start, 30), end: S(e.end, 30), details: L(e.details, (b) => S(b, 300), 6) }), 6),
     projects: L(c.projects, (e) => e && ({ name: S(e.name, 120), role: S(e.role, 120), start: S(e.start, 30), end: S(e.end, 30), bullets: L(e.bullets, (b) => S(b, 300), 6) }), 8),
     skills: L(c.skills, (x) => S(x, 60), 40),
+    awards: L(c.awards, (e) => e && ({ title: S(e.title, 160), org: S(e.org, 140), date: S(e.date, 30), details: S(e.details, 300) }), 10),
     extras: L(c.extras, (e) => e && ({ label: S(e.label, 60), items: L(e.items, (b) => S(b, 300), 10) }), 6),
     order: [...new Set([...order, ...SECTIONS])],
   };
@@ -44,11 +46,12 @@ const RESUME_FIELDS = {
   name: str, headline: { type: "string", description: "Optional short line under the name, e.g. 'Rising senior looking for a summer job'" },
   email: str, phone: str, location: { type: "string", description: "City and state only" }, links: { ...strs, description: "LinkedIn, portfolio, etc." },
   summary: { type: "string", description: "Optional, 1-3 lines" },
-  experience: { type: "array", description: "Jobs, volunteering, leadership, clubs, sports, babysitting, etc.", items: { type: "object", properties: { title: str, org: str, location: str, start: str, end: str, bullets: strs }, required: ["title", "org", "bullets"] } },
+  experience: { type: "array", description: "Jobs, volunteering, leadership, clubs, sports, babysitting, etc.", items: { type: "object", properties: { title: str, org: str, location: str, start: str, end: str, bullets: strs, kind: { type: "string", enum: KINDS, description: "'' for a job (paid work, babysitting, lawn care, family business), 'volunteer' for volunteering, 'activity' for clubs, sports, student government and other leadership. Each kind gets its own heading." } }, required: ["title", "org", "bullets"] } },
   education: { type: "array", items: { type: "object", properties: { school: str, degree: { type: "string", description: "e.g. 'High School Diploma, expected May 2027' or 'B.S. Computer Science'" }, location: str, start: str, end: str, details: { ...strs, description: "GPA, honors, relevant courses, activities" } }, required: ["school"] } },
   projects: { type: "array", items: { type: "object", properties: { name: str, role: str, start: str, end: str, bullets: strs }, required: ["name"] } },
   skills: strs,
-  extras: { type: "array", description: "Other sections like Awards, Certifications, Languages", items: { type: "object", properties: { label: str, items: strs }, required: ["label", "items"] } },
+  awards: { type: "array", description: "Awards and honors: honor roll, honor societies, competition results, scholarships, recognition at work", items: { type: "object", properties: { title: str, org: { type: "string", description: "Who gave it, e.g. the school or organization" }, date: str, details: { type: "string", description: "Optional single short line, e.g. 'Top 3 of 40 teams'" } }, required: ["title"] } },
+  extras: { type: "array", description: "Other sections like Certifications or Languages", items: { type: "object", properties: { label: str, items: strs }, required: ["label", "items"] } },
   order: { type: "array", items: { type: "string", enum: SECTIONS }, description: "Section order" },
 };
 const LETTER_FIELDS = {
@@ -70,6 +73,8 @@ How to work:
 - To change the resume, call update_resume with only the fields you change, each one in full. Then reply in one or two short sentences saying what you changed. Don't paste the resume back.
 - If the student asks a question, or you need facts you don't have (what they actually did, dates, numbers), reply with a short question instead of editing. Ask at most two questions at a time.
 - If the resume is empty, interview the student one step at a time (start with school, then jobs or activities), filling in the resume as you learn things.
+- Dig for detail. When the student only names something (a job, a club, a sport, an award) without saying what they did, ask what they did, how often, how many, and what came of it before writing bullets for it. Students undersell themselves: babysitting three kids every week or running a club bake sale is real experience worth a strong bullet.
+- After every edit, look for the thinnest spot that's left (an entry with no bullets or one vague bullet, a club with no role, an award with no context, no skills) and end your reply with one short question about it. Skip this if the resume is already strong or the student said they're done.
 
 What makes a strong student resume:
 - Truthful. Never invent jobs, schools, awards, dates, numbers or skills. Use only what the student told you or what's already on the resume. If a number would make a bullet stronger, ask for it.
@@ -78,7 +83,9 @@ What makes a strong student resume:
 - One page: 3-5 bullets for recent roles, fewer for older ones. A summary is optional for students; keep it under 3 lines.
 - Skills are short items like "Customer service", "Excel" or "Bilingual (English and Spanish)", not sentences.
 - Dates look like "Jun 2025" and "Present", the same way everywhere.
-- Use "order" to arrange sections. Put education first when the student has little work experience.`;
+- Use "order" to arrange sections. Put education first when the student has little work experience.
+- Experience entries have a kind: a job (""), "volunteer" or "activity" (clubs, sports, student government). Each kind gets its own heading. Awards and honors go in "awards", not in "extras".
+- If you know the kind of work the student wants (from their account setup), word and order the resume for that field: most relevant experience and skills first. It's a general resume for the field, not for one posting.`;
 
 const LETTER_RULES = `You are Gobby's cover letter writer. You're working with a high school or college student inside a live cover letter builder: their letter updates on screen as you edit it.
 
@@ -196,6 +203,8 @@ export default async function handler(req, res) {
     if (limited) return res.status(429).json(limited);
 
     const job = body.job && typeof body.job === "object" ? body.job : null;
+    // the guided setup in the builder: the resume holds the student's own answers; Gobby rewrites it for the field they want
+    const setup = kind === "resume" && body.setup && typeof body.setup === "object" ? { target: S(body.setup.target, 200) } : null;
     const profile = await profileNote(sbUrl, h);
     const { template, ...forAi } = current;
     let sys = (kind === "resume" ? RESUME_RULES : LETTER_RULES) + `\n\nToday is ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/New_York" })}.`;
@@ -203,13 +212,22 @@ export default async function handler(req, res) {
     if (job) sys += `\n\nThe job this is for:\nRole: ${S(job.title, 200)}\nCompany: ${S(job.company, 200)}${job.location ? "\nLocation: " + S(job.location, 200) : ""}${job.posting ? "\nJob posting:\n" + S(job.posting, 12000) : ""}`;
     if (kind === "cover_letter" && body.resume) sys += `\n\nThe student's resume (use it as the source of facts):\n${JSON.stringify(cleanResume(body.resume)).slice(0, 20000)}`;
     sys += `\n\nThe ${kind === "resume" ? "resume" : "cover letter"} as it is right now:\n${JSON.stringify(forAi)}`;
+    if (setup) sys += `\n\nThe student just finished the guided setup, so the resume above holds their own answers, in their words. Rewrite it now into a strong resume for this kind of work: ${setup.target || "the jobs in their account setup"}. It's a general resume for that field, not for one posting.
+- Turn each entry's notes into 2-4 strong bullets, using only facts they gave. Keep every title, organization, date, school and award as they wrote it (fix only spelling and capitalization).
+- Write a short headline for the field. Put the most relevant sections and skills first.
+- Then put at most 2 short follow-up questions in "followups", about the entries with the least detail. Leave it empty if nothing is thin.`;
+    const tool = setup ? { ...TOOLS.resume, input_schema: { ...TOOLS.resume.input_schema, properties: { ...TOOLS.resume.input_schema.properties, followups: { type: "array", items: str, description: "At most 2 short questions about the thinnest entries" } } } } : TOOLS[kind];
 
     try {
-      const j = await claude({ model: MODELS[tier], max_tokens: 6000, system: sys, tools: [TOOLS[kind]], tool_choice: { type: "auto" }, messages });
-      const reply = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
-      const use = (j.content || []).find((c) => c.type === "tool_use" && c.name === TOOLS[kind].name);
+      const j = await claude({ model: MODELS[tier], max_tokens: 6000, system: sys, tools: [tool], tool_choice: setup ? { type: "tool", name: tool.name } : { type: "auto" }, messages });
+      let reply = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+      const use = (j.content || []).find((c) => c.type === "tool_use" && c.name === tool.name);
       if (!use) return ok(res, { reply: reply || "Tell me a bit more about what you'd like to change." });
-      const { note, ...changes } = use.input || {};
+      const { note, followups, ...changes } = use.input || {};
+      if (setup) {
+        const qs = L(followups, (q) => S(q, 200), 2);
+        reply = `Your resume is written up from your answers${setup.target ? ` for ${setup.target}` : ""}. Check it over on the right.` + (qs.length ? `\n\n${qs.length === 1 ? "One thing" : "Two things"} would make it stronger:\n${qs.map((q) => "- " + q).join("\n")}` : "");
+      }
       const content = clean({ ...current, ...changes, template });
       const changed = Object.keys(changes).filter((k) => JSON.stringify(content[k]) !== JSON.stringify(current[k]));
       return ok(res, { reply: reply || S(note, 200) || "Done.", content: changed.length ? content : undefined, note: S(note, 120) || "Edited by Gobby", changed });

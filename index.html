@@ -32,8 +32,11 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 [hidden]{display:none!important}
 .navbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;text-align:left;font-size:15px}
 .navbtn:hover{background:var(--soft)}
-.navbtn.new{background:var(--brand);color:var(--brand-ink);font-weight:600}
-.navbtn.new:hover{filter:brightness(1.06);background:var(--brand)}
+.navbtn.new{margin-top:14px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.navbtn.new svg{color:var(--brand)}
+.navbtn.new:hover{background:var(--soft)}
+.mainnav{display:flex;flex-direction:column;gap:2px}
+.mainnav .navbtn.on{background:var(--soft);font-weight:600}
 .label{font-size:13px;color:var(--mute);padding:14px 12px 4px}
 .recents{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .recents .navbtn{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:44px}
@@ -62,6 +65,10 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .pprice{font-size:24px;font-weight:700;margin:2px 0 6px}.pprice span{font-size:13px;font-weight:400;color:var(--mute)}
 .plan ul{margin:0 0 12px;padding-left:18px;font-size:14px;flex:1}.plan .paybtn{width:100%}
 .plandlg{width:min(560px,92vw)}
+.trialoffer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--brand);border-radius:12px;padding:14px;margin:4px 0 12px;background:color-mix(in srgb,var(--brand) 12%,var(--card))}
+.trialoffer b{display:block;font-size:16px}.trialoffer span{display:block;font-size:14px;color:var(--mute);margin-top:2px}.trialoffer>div{flex:1;min-width:200px}
+.trialoffer button.paybtn,.memdlg .trialoffer button.paybtn{border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:600;background:var(--brand);color:var(--brand-ink);min-height:42px;padding:0 18px;border-radius:999px}.trialoffer button.paybtn:disabled{opacity:.6;cursor:default}
+.paybtn.off{background:var(--soft);color:var(--mute);cursor:default}.paybtn.off:hover{filter:none}
 .acct{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:14px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:14px}
 .acct small{display:block;color:var(--mute);font-size:13px}
@@ -141,6 +148,7 @@ textarea::placeholder{color:var(--mute)}
 }
 </style>
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/builder2.css">
 <script>
 // Hide the app until we know you're logged in, so it never flashes before the login page.
 (function(){var d=document.documentElement;d.classList.add('gate');
@@ -177,6 +185,7 @@ textarea::placeholder{color:var(--mute)}
    <rect x="34" y="28" width="32" height="7" rx="3" fill="#d9a521"/>
   </symbol>
   <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
   <symbol id="i-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
@@ -210,9 +219,13 @@ textarea::placeholder{color:var(--mute)}
 <div class="app">
  <aside id="side" aria-label="Menu">
   <div class="brand"><svg aria-hidden="true"><use href="#gob"/></svg>JobGoblin</div>
+  <nav class="mainnav" aria-label="Pages">
+   <a class="navbtn" href="#/" id="navDash" hidden><svg width="18" height="18"><use href="#i-dash"/></svg>Dashboard</a>
+   <a class="navbtn" href="#/jobs" id="navJobs" hidden><svg width="18" height="18"><use href="#i-search"/></svg>Find jobs</a>
+   <a class="navbtn" href="#/myjobs" id="navMyJobs" hidden><svg width="18" height="18"><use href="#i-brief"/></svg>My jobs</a>
+   <a class="navbtn" href="#/docs" id="navDocs" hidden><svg width="18" height="18"><use href="#i-file"/></svg>Resumes</a>
+  </nav>
   <button class="navbtn new" id="newChat"><svg width="18" height="18"><use href="#i-plus"/></svg>New chat</button>
-  <a class="navbtn" href="#/" id="navDash" hidden><svg width="18" height="18"><use href="#i-dash"/></svg>Dashboard</a>
-  <a class="navbtn" href="#/jobs" id="navJobs" hidden><svg width="18" height="18"><use href="#i-search"/></svg>Find jobs</a>
   <div class="label">Recent chats</div>
   <div class="recents" id="recents"></div>
   <button class="navbtn up" id="upBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg><span id="upLabel">Upgrade</span></button>
@@ -330,12 +343,14 @@ function route(force){if(!ready)return;
  const [v,id]=location.hash.replace(/^#\/?/,'').split('/');
  const hasDash=!!sb&&JG.profile!==undefined; // the dashboard needs supabase/dashboard.sql
  const name=v==='chat'||!hasDash?'chat':v==='doc'&&id?'doc':v==='jobs'&&JG.views.jobs?'jobs':'dash';
+ const sub=name!=='dash'?null:v==='myjobs'?'jobs':v==='docs'?'docs':'home'; // pages inside the dashboard view
  if(!force&&routed===location.hash+name)return;routed=location.hash+name;
  if(current&&current!==name&&JG.views[current]&&JG.views[current].leave)JG.views[current].leave();
  for(const k in VIEWS)VIEWS[k].hidden=k!==name;
- current=name;sideOpen(false);
- $('#navDash').classList.toggle('on',name==='dash');$('#navJobs').classList.toggle('on',name==='jobs');
- if(name==='chat')chatRoute(id);else if(JG.views[name])JG.views[name].show(id);
+ current=name;sideOpen(false);document.body.dataset.view=name;
+ $('#navDash').classList.toggle('on',sub==='home');$('#navJobs').classList.toggle('on',name==='jobs');
+ $('#navMyJobs').classList.toggle('on',sub==='jobs');$('#navDocs').classList.toggle('on',sub==='docs');
+ if(name==='chat')chatRoute(id);else if(name==='dash'&&JG.views.dash)JG.views.dash.show(sub);else if(JG.views[name])JG.views[name].show(id);
  if(v==='owner'&&JG.views.dash)JG.views.dash.showOwner(); // the link in approval emails and texts
  drawRecents()}
 JG.go=hash=>{if(location.hash!==hash)window.history.pushState(null,'',hash);route(true)};
@@ -380,23 +395,32 @@ function payUrl(plan){const P=JG.cfg.plans||{},l=linkFor(P[plan]);if(!l||!me)ret
 // paid students switch plans in Stripe's portal, so they never end up paying for two plans at once
 function manageUrl(){const l=JG.cfg.manageLink||(testing()?JG.cfg.testManageLink:null);if(!l)return null;const u=new URL(l);if(me&&me.email)u.searchParams.set('prefilled_email',me.email);return u.toString()}
 const planLink=id=>paidPlan()==='free'?payUrl(id):manageUrl();
-function planCards(only){const P=JG.cfg.plans||{};
- const list=[['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&id!==paidPlan()&&(!only||only.includes(id))&&planLink(id));
- if(!list.length)return '';
- return `<div class="plans">`+list.map(([id,name,x])=>`<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
-  <ul><li>Unlimited Tin and Iron messages</li><li>${x.gold5h} Gold messages, refilled every 5 hours</li><li>Cancel anytime</li></ul>
-  <a class="paybtn" href="${esc(planLink(id))}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a></div>`).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`
+const PERKS={plus:x=>['Unlimited Tin and Iron messages',`${x.gold5h} Gold messages every 5 hours`,'Gobby gets applications ready for jobs you pick'],
+ pro:x=>['Unlimited Tin and Iron messages',`${x.gold5h} Gold messages every 5 hours`,'Gobby gets applications ready for jobs you pick','Autopilot: Gobby finds 3 matching jobs a day and gets them ready']};
+const planList=only=>{const P=JG.cfg.plans||{};return [['plus','Plus',P.plus],['pro','Pro',P.pro]].filter(([id,,x])=>x&&id!==paidPlan()&&(!only||only.includes(id)))};
+// all=true: also show plans that can't be bought yet (as "Coming soon"), so the plans window is never empty
+function planCards(only,all){const list=planList(only).filter(([id])=>all||planLink(id));
+ if(!list.length)return '';const soon=list.some(([id])=>!planLink(id));
+ return `<div class="plans">`+list.map(([id,name,x])=>{const l=planLink(id);return `<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
+  <ul>${PERKS[id](x).map(t=>`<li>${esc(t)}</li>`).join('')}${l?'<li>Cancel anytime</li>':''}</ul>
+  ${l?`<a class="paybtn" href="${esc(l)}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a>`:'<span class="paybtn off" aria-disabled="true">Coming soon</span>'}</div>`}).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`
+  +(soon?'<p class="refill">Paid plans open soon. Until then, the free plan keeps working.</p>':'')
   +(testing()?'<p class="testnote"><b>Test mode.</b> Only site owners see this until Stripe takes real payments. Pay with card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>':'')}
+// the free trial, for anyone who hasn't had one while the owner has it switched on (the server decides: trial_offer)
+JG.offer=null;
+const offerName=()=>JG.offer&&JG.offer.plan==='plus'?'Plus':'Pro';
+const offerHTML=()=>JG.offer?`<div class="trialoffer"><div><b>Try ${offerName()} free for ${JG.offer.days} days</b><span>Everything in ${offerName()}, no card needed. After that you're back on the free plan unless you pick one.</span></div><button type="button" class="paybtn" data-trial>Start free trial</button></div>`:'';
 function drawPlan(){const mp=$('#mePlan');mp.textContent=JG.planLine();mp.classList.toggle('trialtag',JG.plan.trial);const b=$('#upBtn');
- $('#mmUpLabel').textContent=paidPlan()!=='free'?'Manage your plan':JG.plan.trial?`Keep ${JG.plan.plan==='pro'?'Pro':'Plus'} after your trial`:'Upgrade to Pro';
+ $('#mmUpLabel').textContent=paidPlan()!=='free'?'Manage your plan':JG.plan.trial?`Keep ${JG.plan.plan==='pro'?'Pro':'Plus'} after your trial`:JG.offer?`Try ${offerName()} free`:'Upgrade to Pro';
  if(paidPlan()!=='free'){if(manageUrl()){b.dataset.go=manageUrl();$('#upLabel').textContent='Manage plan';b.hidden=false}else b.hidden=true}
- else{b.dataset.go='';$('#upLabel').textContent='Upgrade';b.hidden=!planCards()}
+ else{b.dataset.go='';$('#upLabel').textContent=JG.offer?`Try ${offerName()} free`:'Upgrade';b.hidden=!(JG.offer||planList().length)}
  if(current==='dash'&&JG.views.dash&&JG.views.dash.planChanged)JG.views.dash.planChanged()}
-async function loadPlan(){if(!sb)return;const {data}=await sb.from('plans').select('*').maybeSingle();JG.plan=effective(data);drawPlan()}
+async function loadPlan(){if(!sb)return;const [{data},o]=await Promise.all([sb.from('plans').select('*').maybeSingle(),sb.rpc('trial_offer')]);
+ JG.plan=effective(data);JG.offer=!o.error&&o.data&&o.data.available&&!JG.plan.trial&&paidPlan()==='free'?o.data:null;drawPlan()}
 JG.loadPlan=loadPlan;
-JG.paywall=(msg,resetAt,only)=>{const cards=planCards(only);
- return `<div class="paycard"><p><b>${esc(msg)}</b></p>`+(cards?`<p>Want more? Pick a plan:</p>${cards}`:'')
-  +(resetAt?`<p class="refill">${cards?'Or wait. ':''}More messages at ${JG.when(resetAt)}.</p>`:'')+`</div>`};
+JG.paywall=(msg,resetAt,only)=>{const cards=planCards(only),offer=offerHTML();
+ return `<div class="paycard"><p><b>${esc(msg)}</b></p>`+offer+(cards?`<p>${offer?'Or pick':'Want more? Pick'} a plan:</p>${cards}`:'')
+  +(resetAt?`<p class="refill">${cards||offer?'Or wait. ':''}More messages at ${JG.when(resetAt)}.</p>`:'')+`</div>`};
 // the right message for an error from a JobGoblin AI endpoint, as HTML
 JG.aiError=(d={},status)=>{
  if(status===401||d.code==='login'){JG.relogin();return ''}
@@ -408,7 +432,13 @@ JG.aiError=(d={},status)=>{
 $('#upBtn').addEventListener('click',()=>{const b=$('#upBtn');sideOpen(false);
  if(b.dataset.go){window.open(b.dataset.go,'_blank','noopener');return}
  $('#planSub').textContent=JG.plan.trial?`Your ${JG.plan.plan==='pro'?'Pro':'Plus'} trial ends ${JG.day(JG.plan.endsAt)}. Pick a plan to keep it after that.`:'Free includes 25 messages (5 of them Gold), refilled every 5 hours.';
- $('#planBody').innerHTML=planCards()||'<p>Paid plans are almost ready. Check back soon, and keep using the free plan until then.</p>';$('#planDlg').showModal()});
+ $('#planBody').innerHTML=(offerHTML()+planCards(null,true))||'<p>Couldn\'t load the plans. Close this and try again in a moment.</p>';$('#planDlg').showModal()});
+// "Start free trial", from the plans window or a chat message
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-trial]');if(!t||!sb)return;
+ t.disabled=true;t.textContent='Starting…';const {data,error}=await sb.rpc('claim_trial');
+ if(!error&&data&&data.granted){await loadPlan();if($('#planDlg').open)$('#planDlg').close();$$('.trialoffer').forEach(x=>x.remove());
+  JG.toast(`${data.plan==='plus'?'Plus':'Pro'} is yours free until ${JG.day(data.endsAt)}.`)}
+ else{JG.offer=null;drawPlan();$$('.trialoffer').forEach(x=>x.remove());JG.toast(error?'Couldn\'t start the trial. Try again in a moment.':'The free trial isn\'t available for this account.')}});
 JG.upgrade=()=>$('#upBtn').click();
 $('#planClose').addEventListener('click',()=>$('#planDlg').close());
 // coming back from the Stripe portal tab after switching or cancelling
@@ -441,6 +471,8 @@ async function useInvite(){let tok=null;try{tok=sessionStorage.getItem('jg-invit
  if(st==='pending'){sb.functions.invoke('notify-owner',{method:'POST'}).catch(()=>{});await JG.loadOwner();if(JG.views.dash&&JG.views.dash.reload)JG.views.dash.reload()}}
 
 // ---------- profile (setup answers, skills, things to work on) ----------
+// has the student told Gobby anything about what they want? (the setup survey can be seen and skipped)
+JG.setupDone=p=>!!(p&&((p.looking_for||[]).length||(p.interests||[]).length||(p.careers||[]).length));
 JG.loadProfile=async()=>{if(!sb)return;const {data,error}=await sb.from('profiles').select('*').maybeSingle();JG.profile=error?undefined:(data||null);return JG.profile};
 JG.saveProfile=async patch=>{const {data,error}=await sb.from('profiles').upsert({user_id:me.id,...patch,updated_at:new Date().toISOString()}).select('*').single();
  if(error)JG.toast('Couldn\'t save that. Try again.');else JG.profile=data;return !error};
@@ -474,7 +506,7 @@ meMenu.addEventListener('click',async e=>{const th=e.target.closest('.seg [data-
  const b=e.target.closest('[data-m]');if(!b)return;meOpen(false);sideOpen(false);
  switch(b.dataset.m){
   case 'upgrade':return JG.upgrade();
-  case 'profile':return JG.onboard&&JG.onboard.open(JG.profile&&JG.profile.onboarded_at?'edit':undefined);
+  case 'profile':return JG.onboard&&JG.onboard.open(JG.setupDone(JG.profile)?'edit':undefined);
   case 'memory':return openMemory();
   case 'password':return passwordDialog();
   case 'owner':JG.go('#/');return JG.views.dash&&JG.views.dash.showOwner();
@@ -639,7 +671,7 @@ const domReady=new Promise(r=>document.readyState==='loading'?document.addEventL
  $('#meAv').textContent=(name?name.split(/\s+/).map(w=>w[0]).join(''):u.email[0]).slice(0,2).toUpperCase();
  $('#mmName').textContent=name||'Your account';$('#mmEmail').textContent=u.email||'';
  await Promise.all([loadPlan(),JG.loadProfile(),JG.loadOwner(),domReady]);
- $('#navDash').hidden=$('#navJobs').hidden=JG.profile===undefined; // the dashboard needs supabase/dashboard.sql
+ $('#navDash').hidden=$('#navJobs').hidden=$('#navMyJobs').hidden=$('#navDocs').hidden=JG.profile===undefined; // the dashboard needs supabase/dashboard.sql
  jgReveal();ready=true;route(true);loadChats();useInvite();
  if(JG.profile!==undefined&&!(JG.profile&&JG.profile.onboarded_at)&&JG.onboard)JG.onboard.open();
 })();

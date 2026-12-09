@@ -2,7 +2,9 @@
 // so what you see is what you download. Templates: classic (Times), modern (Helvetica, green headings), compact.
 (() => {
 const JG = window.JG, esc = JG.esc;
-const SECTIONS = ['summary', 'experience', 'education', 'projects', 'skills', 'extras'];
+const SECTIONS = ['summary', 'experience', 'education', 'projects', 'skills', 'awards', 'extras'];
+// experience entries can be a job (''), volunteering or an activity (club, sport, leadership); each kind gets its own heading
+const KINDS = ['', 'volunteer', 'activity'];
 const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 const S = (v) => (typeof v === 'string' ? v : '');
 const A = (v) => (Array.isArray(v) ? v : []);
@@ -10,7 +12,7 @@ const T = (v) => A(v).map(S).filter((x) => x.trim());
 
 // ---------- the documents' shape (matches api/doc.js) ----------
 const blank = {
-  resume: () => ({ template: 'classic', name: JG.name(), headline: '', email: (JG.me && JG.me.email) || '', phone: '', location: '', links: [], summary: '', experience: [], education: [], projects: [], skills: [], extras: [], order: SECTIONS.slice() }),
+  resume: () => ({ template: 'classic', name: JG.name(), headline: '', email: (JG.me && JG.me.email) || '', phone: '', location: '', links: [], summary: '', experience: [], education: [], projects: [], skills: [], awards: [], extras: [], order: SECTIONS.slice() }),
   cover_letter: () => ({ template: 'classic', name: JG.name(), email: (JG.me && JG.me.email) || '', phone: '', location: '', date: today(), recipient: { name: '', title: '', company: '', address: '' }, greeting: 'Dear Hiring Manager,', paragraphs: [], closing: 'Sincerely,' }),
 };
 function normalize(kind, c = {}) {
@@ -20,9 +22,10 @@ function normalize(kind, c = {}) {
     return {
       ...b, ...pick(c, ['template', 'name', 'headline', 'email', 'phone', 'location', 'summary']),
       links: T(c.links), skills: T(c.skills),
-      experience: A(c.experience).map((e) => ({ title: S(e && e.title), org: S(e && e.org), location: S(e && e.location), start: S(e && e.start), end: S(e && e.end), bullets: T(e && e.bullets) })),
+      experience: A(c.experience).map((e) => ({ title: S(e && e.title), org: S(e && e.org), location: S(e && e.location), start: S(e && e.start), end: S(e && e.end), bullets: T(e && e.bullets), kind: KINDS.includes(e && e.kind) ? e.kind : '' })),
       education: A(c.education).map((e) => ({ school: S(e && e.school), degree: S(e && e.degree), location: S(e && e.location), start: S(e && e.start), end: S(e && e.end), details: T(e && e.details) })),
       projects: A(c.projects).map((e) => ({ name: S(e && e.name), role: S(e && e.role), start: S(e && e.start), end: S(e && e.end), bullets: T(e && e.bullets) })),
+      awards: A(c.awards).map((e) => ({ title: S(e && e.title), org: S(e && e.org), date: S(e && e.date), details: S(e && e.details) })),
       extras: A(c.extras).map((e) => ({ label: S(e && e.label), items: T(e && e.items) })),
       order: [...new Set([...order, ...SECTIONS])],
     };
@@ -41,10 +44,14 @@ function model(kind, c) {
   const sections = [];
   for (const key of c.order) {
     if (key === 'summary' && c.summary.trim()) sections.push({ key, title: 'Summary', text: c.summary.trim() });
-    if (key === 'experience' && c.experience.length) sections.push({ key, title: 'Experience', items: c.experience.map((e) => ({ a: e.org || e.title, ar: dates(e.start, e.end), b: e.org ? e.title : '', br: e.location, bullets: e.bullets })) });
+    if (key === 'experience') for (const [kind, title] of [['', 'Experience'], ['volunteer', 'Volunteering'], ['activity', 'Activities and leadership']]) {
+      const list = c.experience.filter((e) => (e.kind || '') === kind);
+      if (list.length) sections.push({ key, title, items: list.map((e) => ({ a: e.org || e.title, ar: dates(e.start, e.end), b: e.org ? e.title : '', br: e.location, bullets: e.bullets })) });
+    }
     if (key === 'education' && c.education.length) sections.push({ key, title: 'Education', items: c.education.map((e) => ({ a: e.school, ar: dates(e.start, e.end), b: e.degree, br: e.location, bullets: e.details })) });
     if (key === 'projects' && c.projects.length) sections.push({ key, title: 'Projects', items: c.projects.map((e) => ({ a: e.name, ar: dates(e.start, e.end), b: e.role, br: '', bullets: e.bullets })) });
     if (key === 'skills' && c.skills.length) sections.push({ key, title: 'Skills', text: c.skills.join(', ') });
+    if (key === 'awards' && c.awards.some((x) => x.title.trim())) sections.push({ key, title: 'Awards and honors', items: c.awards.filter((x) => x.title.trim()).map((x) => ({ a: x.title, ar: x.date, b: x.org, br: '', bullets: x.details.trim() ? [x.details.trim()] : [] })) });
     if (key === 'extras') for (const x of c.extras) if (x.label.trim() && x.items.length) sections.push({ key, title: x.label.trim(), ...(short(x.items) ? { text: x.items.join(', ') } : { list: x.items }) });
   }
   return { name: c.name.trim(), headline: S(c.headline).trim(), contact, sections };
@@ -191,5 +198,5 @@ async function download(kind, content, type) {
   } else save(await wordFile(kind, c), fileName(kind, c, 'docx'));
 }
 
-JG.paper = { blank, normalize, html, download, pdfDef, SECTIONS, today };
+JG.paper = { blank, normalize, html, download, pdfDef, SECTIONS, KINDS, today };
 })();
