@@ -539,3 +539,43 @@ dialog.dlg.wide{width:min(640px,94vw);overflow-y:auto}
  .picker .dd{position:fixed;top:60px;left:12px;right:12px;width:auto}
  .sechead h2.ptitle{display:none}
 }
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+
+/* ---------- next steps: contrast, phone tab bar, plans ---------- */
+.fld input,.fld select,.fld textarea,.inp,.bhead select{border-color:var(--field-line)}
+.switch input{background:var(--field-line)}
+.opt b{color:var(--ink)}
+.tabbar{display:none}
+@media(max-width:820px){
+ body[data-tabs] .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+ .tabbar a{display:grid;justify-items:center;gap:2px;min-height:52px;padding:6px 2px 4px;border-radius:12px;color:var(--mute);text-decoration:none;font-size:11px;font-weight:600}
+ .tabbar svg{width:22px;height:22px}
+ .tabbar a[aria-current]{color:var(--brand)}
+ .tabbar a[aria-current] svg{background:var(--soft);border-radius:999px;padding:2px 12px;width:46px;box-sizing:border-box;height:26px}
+ body[data-tabs] .vscroll{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+ body[data-tabs] .toasts{bottom:calc(76px + env(safe-area-inset-bottom))}
+ body[data-tabs][data-view=jobs] .toasts{bottom:auto}
+}
+@media(max-width:560px){body[data-tabs] .jstack{height:calc(100dvh - 360px)}}
+.plandlg{position:relative}
+.xbtn{position:absolute;top:12px;right:12px;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer}
+.memdlg .xbtn{min-height:0;padding:0;border:0}
+.xbtn:hover{background:var(--soft);color:var(--ink)}
+.trust{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:13px;color:var(--ink)}
+/* Find jobs: undo, match levels, hidden roles */
+.jcard .fit.mid{background:var(--gold-soft);color:light-dark(#6b4e00,#f0cf75)}
+.jcard .fit.lo{background:var(--soft);color:var(--mute)}
+.jbtn.undo{flex:none;min-width:0;width:54px;padding:0;color:var(--mute)}
+.jbtn.undo:disabled{opacity:.4;cursor:default}
+.jbtn.undo:not(:disabled):hover{color:var(--ink);border-color:var(--ink)}
+.jhidden{margin:12px 0 0;text-align:center;font-size:13px;color:var(--mute)}
+@media(max-width:560px){.jbtn.undo{width:50px;flex:none}}
+
+/* setup survey: name and city fields, radio answers */
+.ob .opt2[aria-checked=true]{border-color:var(--brand);background:var(--soft);color:var(--brand);font-weight:600}
+.ob .opt2[aria-checked=true] svg{display:block}
+.ob .obfld{max-width:360px;margin-top:14px;text-align:left}
+.ob .hero .obfld{margin:18px auto 0}
+.ob .hint2{margin:6px 0 0;font-size:13px;color:var(--mute)}
+.toast .tx{display:grid;place-items:center;width:32px;height:32px;padding:0;color:inherit;opacity:.7}
+.toast .tx:hover{opacity:1}

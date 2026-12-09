@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · JobGoblin</title>
+<title>Log in · JobGoblin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@700;800&family=Instrument+Sans:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#fbfaf6,#141613);--card:light-dark(#ffffff,#22261f);--ink:light-dark(#1d211b,#ecefe6);
---mute:light-dark(#5f665a,#a3ab9c);--line:light-dark(#dcd9cd,#363b31);--brand:light-dark(#2f6b3a,#7cc489);
+--mute:light-dark(#5f665a,#a3ab9c);--line:light-dark(#dcd9cd,#363b31);--field-line:light-dark(#9fa496,#5d6456);--brand:light-dark(#2f6b3a,#7cc489);
 --brand-ink:light-dark(#ffffff,#0f1a10);--soft:light-dark(#e6efe3,#26321f);--bad:light-dark(#b3261e,#f2a69f);--gold:#d9a521}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -36,7 +36,7 @@ h2{margin:0 0 6px;font:700 30px/1.1 Gabarito,sans-serif}
 form{display:grid;gap:16px}
 label{display:grid;gap:6px;font-size:14px;font-weight:600}
 .field{position:relative}
-input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
+input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--field-line,#9fa496);border-radius:12px;background:var(--card);font-size:16px}
 input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 20%,transparent)}
 .peek{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;min-height:36px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--mute);cursor:pointer}
 .peek:hover{background:var(--soft)}
@@ -56,7 +56,7 @@ input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mi
 </head>
 <body>
 <section class="side">
- <div class="badge"><svg viewBox="0 0 100 100" aria-hidden="true" style="width:100%;height:100%;display:block"><path d="M22 48 L2 30 L30 40 Z" fill="#3f8a4b"/><path d="M78 48 L98 30 L70 40 Z" fill="#3f8a4b"/><ellipse cx="50" cy="56" rx="30" ry="28" fill="#5aab66"/><path d="M24 60 a26 24 0 0 0 52 0 a30 10 0 0 1 -52 0z" fill="#3a7d45"/><ellipse cx="40" cy="52" rx="6" ry="7" fill="#fffbe8"/><ellipse cx="60" cy="52" rx="6" ry="7" fill="#fffbe8"/><circle cx="41" cy="53" r="3" fill="#1d211b"/><circle cx="61" cy="53" r="3" fill="#1d211b"/><path d="M40 68 Q50 75 60 68" stroke="#1d211b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M44 69 l2 5 l2 -4z" fill="#fffbe8"/><path d="M30 34 Q50 14 70 34 L64 30 Q50 24 36 30z" fill="#d9a521"/><rect x="34" y="28" width="32" height="7" rx="3" fill="#d9a521"/></svg></div>
+ <a href="/welcome.html" aria-label="JobGoblin home" style="display:contents"><div class="badge"><svg viewBox="0 0 100 100" aria-hidden="true" style="width:100%;height:100%;display:block"><path d="M22 48 L2 30 L30 40 Z" fill="#3f8a4b"/><path d="M78 48 L98 30 L70 40 Z" fill="#3f8a4b"/><ellipse cx="50" cy="56" rx="30" ry="28" fill="#5aab66"/><path d="M24 60 a26 24 0 0 0 52 0 a30 10 0 0 1 -52 0z" fill="#3a7d45"/><ellipse cx="40" cy="52" rx="6" ry="7" fill="#fffbe8"/><ellipse cx="60" cy="52" rx="6" ry="7" fill="#fffbe8"/><circle cx="41" cy="53" r="3" fill="#1d211b"/><circle cx="61" cy="53" r="3" fill="#1d211b"/><path d="M40 68 Q50 75 60 68" stroke="#1d211b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M44 69 l2 5 l2 -4z" fill="#fffbe8"/><path d="M30 34 Q50 14 70 34 L64 30 Q50 24 36 30z" fill="#d9a521"/><rect x="34" y="28" width="32" height="7" rx="3" fill="#d9a521"/></svg></div></a>
  <h1>Your AI career coach is waiting.</h1>
  <p>Make a free account to chat with Gobby, the JobGoblin career coach, about jobs, resumes and interviews.</p>
  <ul>
@@ -83,7 +83,7 @@ input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mi
    <div class="alt" id="alt" hidden></div>
    <button class="link" id="forgot" type="button" hidden>Forgot your password?</button>
   </form>
-  <p class="foot">By signing up you agree to use JobGoblin kindly. Never share private info like passwords in chat.</p>
+  <p class="foot" id="foot">By signing up you agree to use JobGoblin kindly. Never share private info like passwords in chat.</p>
  </div>
 </main>
 <script>
@@ -114,9 +114,11 @@ function setMode(m){mode=m;const [title,sub,go]=TEXT[m];
  $('#pwHint').hidden=!(m==='signup'||m==='newpw');$('#forgot').hidden=m!=='login';
  $('#pw').autocomplete=m==='signup'||m==='newpw'?'new-password':'current-password';
  $('#go').textContent=go;say('');
- const alt=$('#alt');alt.hidden=!['check','expired'].includes(m);
+ $('#foot').hidden=m!=='signup';
+ const alt=$('#alt');alt.hidden=!['check','expired','reset'].includes(m);
  alt.innerHTML=m==='check'?'<button class="link" type="button" data-to="login">I clicked it. Log me in</button><button class="link" type="button" data-to="signup">Use a different email</button>'
-  :m==='expired'?'<button class="link" type="button" data-to="login">Log in instead</button>':'';
+  :m==='expired'?'<button class="link" type="button" data-to="login">Log in instead</button>'
+  :m==='reset'?'<button class="link" type="button" data-to="login">Back to log in</button>':'';
  tick()}
 $('#tSignup').addEventListener('click',()=>setMode('signup'));
 $('#tLogin').addEventListener('click',()=>setMode('login'));

@@ -6,6 +6,13 @@ const root = $('#vJobs');
 const sb = () => JG.sb;
 const icon = JG.icon;
 let stack = [], state = 'loading', place = '', refreshed = false, busy = false, moreToLoad = true, savedCount = 0, note = '';
+let last = null;             // the last swipe, for Undo: { j, liked, jobId }
+let showHard = false;        // high schoolers: roles that need a degree or years of experience are hidden unless asked
+const hidden = new Map();
+const PREP = 'jg-prep-on-save'; // Plus/Pro: does saving also get the application ready? 'yes' | 'no' | unset (ask once)
+const prepPref = () => { try { return localStorage.getItem(PREP); } catch { return null; } };
+const setPrep = (v) => { try { localStorage.setItem(PREP, v); } catch {} };
+const paidPlan = () => JG.plan && (JG.plan.plan === 'plus' || JG.plan.plan === 'pro');
 const current = () => !root.hidden;
 const ago = (d) => { const days = Math.floor((Date.now() - Date.parse(d)) / 864e5); return !Number.isFinite(days) || days < 0 ? '' : days === 0 ? 'Posted today' : days === 1 ? 'Posted yesterday' : days < 30 ? `Posted ${days} days ago` : 'Posted over a month ago'; };
 const safe = (u) => (/^https:\/\//i.test(u || '') ? u : '');
@@ -16,8 +23,11 @@ async function load(first) {
   if (data.needsLocation) { state = 'place'; return; }
   place = data.location || '';
   const have = new Set(stack.map((j) => j.id));
-  const fresh = (data.jobs || []).filter((j) => !have.has(j.id));
-  stack = first ? data.jobs || [] : [...stack, ...fresh];
+  let got = data.jobs || [];
+  if (first) hidden.clear();
+  if (JG.profile && JG.profile.stage === 'high_school' && !showHard) got = got.filter((j) => (hard(j) ? (hidden.set(j.id, j), false) : true));
+  const fresh = got.filter((j) => !have.has(j.id));
+  stack = first ? got : [...stack, ...fresh];
   moreToLoad = (data.jobs || []).length >= 20;
   state = stack.length ? 'cards' : 'empty';
 }
@@ -81,6 +91,7 @@ function facts(j) {
   return f;
 }
 
+const hard = (j) => /\b(senior|sr|manager|director|supervisor|principal|lead)\b/i.test(j.title || '') || facts(j).chips.some(([k]) => k === 'warn');
 function card(j, top) {
   const f = facts(j), letter = esc((j.company || j.title || '?').trim().charAt(0).toUpperCase());
   const chips = f.chips.map(([k, l]) => `<span class="jchip${k ? ' ' + k : ''}">${esc(l)}</span>`).join('');
@@ -91,7 +102,7 @@ function card(j, top) {
   return `<article class="jcard${top ? ' top' : ''}" data-id="${esc(j.id)}"${top ? ' tabindex="0" aria-label="' + esc(j.title) + (j.company ? ' at ' + esc(j.company) : '') + '"' : ' aria-hidden="true"'}>
     <span class="stamp yes" aria-hidden="true">Save</span><span class="stamp no" aria-hidden="true">Skip</span>
     <div class="jtop"><span class="jbadge" aria-hidden="true">${letter}</span><div class="jtt"><h2>${esc(j.title)}</h2><p class="co">${esc([j.company, j.location].filter(Boolean).join(' · ')) || 'Company not listed'}</p></div>
-     ${fit !== null ? `<span class="fit" title="How well this matches what you told Gobby"><b>${fit}%</b>match</span>` : ''}</div>
+     ${fit !== null ? `<span class="fit ${fit >= 70 ? 'hi' : fit >= 40 ? 'mid' : 'lo'}" title="How well this matches what you told Gobby"><b>${fit}%</b>match</span>` : ''}</div>
     ${chips ? `<div class="jchips">${chips}</div>` : ''}
     ${why.length ? `<p class="jwhy"><span>Why you're seeing it</span>${why.map(esc).join(' · ')}</p>` : ''}
     <div class="jbody">
@@ -107,9 +118,9 @@ const wide = () => window.matchMedia('(min-width: 900px)').matches;
 function helpHTML() {
   const paid = JG.plan && (JG.plan.plan === 'plus' || JG.plan.plan === 'pro');
   return `<details class="jhelp"${wide() ? ' open' : ''}><summary>How it works</summary>
-    <dl class="jkeys"><dt><kbd>→</kbd> Save</dt><dd>or swipe right. Goes to <a href="#/myjobs">My jobs</a>.</dd><dt><kbd>←</kbd> Skip</dt><dd>or swipe left. Won't show again.</dd></dl>
+    <dl class="jkeys"><dt><kbd>→</kbd> Save</dt><dd>or swipe right. Goes to <a href="#/myjobs">My jobs</a>.</dd><dt><kbd>←</kbd> Skip</dt><dd>or swipe left.</dd><dt><kbd>Z</kbd> Undo</dt><dd>brings back the last one, for 15 minutes.</dd></dl>
     <ul><li><b>Order:</b> your interests and careers, job type, level, then newest.</li><li>Saves and skips tune the order.</li><li>New listings: once a day per city.</li>
-    ${paid ? '<li>Saving also starts the application (Plus/Pro).</li>' : ''}<li>Change what you're after: <button type="button" class="linkbtn" data-act="profile">Edit</button></li></ul></details>`;
+    ${paid ? `<li>${prepPref() === 'yes' ? 'Saving also gets the application ready.' : prepPref() === 'no' ? 'Saving only saves the job.' : 'The first save asks whether to also get the application ready.'}${prepPref() ? ` <button type="button" class="linkbtn" data-act="prep">${prepPref() === 'yes' ? 'Turn off' : 'Turn on'}</button>` : ''}</li>` : ''}<li>Change what you're after: <button type="button" class="linkbtn" data-act="profile">Edit</button></li></ul></details>`;
 }
 function draw() {
   const head = `<div class="mbar"><button class="menu" data-act="menu" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>Find jobs</b></div>`;
@@ -122,10 +133,11 @@ function draw() {
       <div class="btns">${place ? '<button type="button" class="btn" data-act="cancelplace">Cancel</button>' : ''}<button class="btn primary">Show jobs</button></div></form>`;
   else if (state === 'empty') body = `<div class="jnote"><p class="big">${note === 'off' ? 'Job listings aren\'t connected yet.' : savedCount ? 'You\'re through the list.' : 'No new jobs near you right now.'}</p>
       <p>${note === 'off' ? 'They\'ll show up here once they are.' : `${esc(place)} gets new listings once a day. Check back tomorrow, or try a bigger city nearby.`}</p>
-      <div class="btns"><button class="btn" data-act="place">Change city</button><a class="btn primary" href="#/myjobs">My jobs</a></div></div>`;
+      <div class="btns">${hidden.size ? `<button class="btn" data-act="showhard">Show ${hidden.size} hidden job${hidden.size === 1 ? '' : 's'}</button>` : ''}${last ? '<button class="btn" data-act="undo">Undo last</button>' : ''}<button class="btn" data-act="place">Change city</button><a class="btn primary" href="#/myjobs">My jobs</a></div></div>`;
   else body = `<div class="jgrid"><div class="jmain"><div class="jstack" id="jStack">${stack.slice(0, 2).reverse().map((j, i, a) => card(j, i === a.length - 1)).join('')}</div>
-      <div class="jacts"><button type="button" class="jbtn no" data-act="skip" aria-label="Skip this job" aria-keyshortcuts="ArrowLeft">${icon('x')}<span>Skip</span></button>
-       <button type="button" class="jbtn yes" data-act="save" aria-label="Save this job" aria-keyshortcuts="ArrowRight">${icon('bookmark')}<span>Save</span></button></div></div>
+      <div class="jacts"><button type="button" class="jbtn undo" data-act="undo" aria-label="Undo the last swipe" aria-keyshortcuts="Z" title="Undo (Z)"${last ? '' : ' disabled'}>${icon('undo')}</button><button type="button" class="jbtn no" data-act="skip" aria-label="Skip this job" aria-keyshortcuts="ArrowLeft">${icon('x')}<span>Skip</span></button>
+       <button type="button" class="jbtn yes" data-act="save" aria-label="Save this job" aria-keyshortcuts="ArrowRight">${icon('bookmark')}<span>Save</span></button></div>
+      ${hidden.size ? `<p class="jhidden">${hidden.size} job${hidden.size === 1 ? '' : 's'} that need${hidden.size === 1 ? 's' : ''} a degree or years of experience ${hidden.size === 1 ? 'is' : 'are'} hidden. <button type="button" class="linkbtn" data-act="showhard">Show</button></p>` : ''}</div>
       <div class="jside" role="complementary" aria-label="How Find jobs works">${helpHTML()}<p class="jcount"><b>${stack.length}${moreToLoad ? '+' : ''}</b> in the list${savedCount ? ` · <b>${savedCount}</b> saved` : ''}</p></div></div>`;
   root.innerHTML = `<div class="vscroll">${head}<div class="jwrap${state === 'cards' ? ' has' : ''}">${title}${body}</div></div>`;
   if (state === 'cards') wire();
@@ -145,15 +157,38 @@ async function decide(liked, flyFrom) {
   busy = false;
   if (error) { JG.toast(error.message || 'Couldn\'t save that. Try again.'); return draw(); }
   stack.shift();
+  last = { j, liked, jobId: data && data.jobId };
   if (liked && data && data.saved) {
     savedCount++;
     const D = JG.views.dash;
-    // Plus and Pro: saving a job also starts getting the application ready
-    if (D && D.canPrepare && D.canPrepare() && data.jobId) D.prepareById(data.jobId);
+    // Plus and Pro: saving can also get the application ready. Ask once, then remember.
+    let pref = prepPref();
+    if (paidPlan() && data.jobId && !pref) {
+      if (current()) draw();
+      pref = (await JG.confirm('Also get the application ready when you save a job?', { body: 'Gobby writes a resume and cover letter for the job, plus answers for the form. Each one counts toward your applications for the day. You can change this under How it works.', ok: 'Yes, every time', cancel: 'Just save' })) ? 'yes' : 'no';
+      setPrep(pref);
+    }
+    if (paidPlan() && pref === 'yes' && D && D.prepareById && data.jobId) D.prepareById(data.jobId);
     else { JG.toast(`Saved: ${j.title}`, { action: 'My jobs', onAction: () => JG.go('#/myjobs') }); if (D && D.reload) D.reload(); }
   }
   if (!stack.length) { state = 'loading'; draw(); if (moreToLoad) await load(true); else state = 'empty'; if (state === 'empty' && !refreshed) { state = 'looking'; draw(); await refresh(); await load(true); } }
   else if (stack.length <= 3 && moreToLoad) load(false);
+  if (current()) { draw(); const t = root.querySelector('.jcard.top'); if (t) t.focus({ preventScroll: true }); }
+}
+
+// Undo the last swipe (the server allows 15 minutes and keeps a saved job the student already worked on)
+async function undo() {
+  if (!last || busy) return;
+  const u = last; busy = true;
+  const { data, error } = await sb().rpc('unswipe_job', { listing: u.j.id, job: u.jobId || null });
+  busy = false; last = null;
+  if (error || !data || !data.undone) { draw(); return JG.toast('Too late to undo that one.'); }
+  stack = [u.j, ...stack.filter((x) => x.id !== u.j.id)]; state = 'cards';
+  if (u.liked) {
+    savedCount = Math.max(0, savedCount - 1);
+    const D = JG.views.dash; if (D && D.reload) D.reload();
+    JG.toast(data.jobRemoved ? 'Unsaved. It\'s back in the list.' : 'Back in the list. The saved copy stays in My jobs because you already changed it.');
+  }
   if (current()) { draw(); const t = root.querySelector('.jcard.top'); if (t) t.focus({ preventScroll: true }); }
 }
 
@@ -174,6 +209,9 @@ root.addEventListener('click', async (e) => {
   switch (t.dataset.act) {
     case 'menu': return JG.sideOpen(true);
     case 'save': return decide(true);
+    case 'undo': return undo();
+    case 'showhard': showHard = true; stack = []; state = 'loading'; draw(); await load(true); return draw();
+    case 'prep': setPrep(prepPref() === 'yes' ? 'no' : 'yes'); JG.toast(prepPref() === 'yes' ? 'Saving now also gets the application ready.' : 'Saving now only saves the job.'); return draw();
     case 'skip': return decide(false);
     case 'profile': return JG.onboard && JG.onboard.open(JG.setupDone(JG.profile) ? 'edit' : undefined);
     case 'retry': refreshed = false; stack = []; state = 'loading'; return show();
@@ -195,7 +233,7 @@ document.addEventListener('keydown', (e) => {
   if (!current() || state !== 'cards' || busy || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.target.closest && e.target.closest('input,textarea,select,dialog,[contenteditable]')) return;
   if (document.querySelector('dialog[open]')) return;
-  if (e.key === 'ArrowRight') { e.preventDefault(); decide(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); decide(false); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); decide(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); decide(false); } else if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); }
 });
 
 // after the student edits what they're after, the order changes: start the list over

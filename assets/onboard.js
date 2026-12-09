@@ -35,7 +35,8 @@ async function open(m) {
   if (dlg) return;
   mode = m === 'edit' || m === 'preview' ? m : 'new';
   const p = mode === 'preview' ? {} : JG.profile || {};
-  a = { stage: p.stage || null, looking_for: [...(p.looking_for || [])], interests: [...(p.interests || [])], careers: [...(p.careers || [])], goals: [...(p.goals || [])] };
+  a = { stage: p.stage || null, looking_for: [...(p.looking_for || [])], interests: [...(p.interests || [])], careers: [...(p.careers || [])], goals: [...(p.goals || [])],
+    name: mode === 'preview' ? '' : JG.name().split(' ')[0], location: p.location || '' };
   steps = mode === 'edit' ? ['looking', 'interests', 'careers'] : ['welcome', 'looking', 'interests', 'careers', 'resume'];
   if (mode === 'preview') { const o = JG.owner || {}, days = o.trialDays || 7; trial = { plan: o.trialPlan || 'pro', days, endsAt: new Date(Date.now() + days * 864e5).toISOString() }; steps.push('gift'); }
   at = 0; if (mode !== 'preview') trial = null; resumeDone = null; uploading = false; upErr = '';
@@ -45,6 +46,14 @@ async function open(m) {
   document.body.append(dlg);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(false); });
   dlg.addEventListener('click', onClick);
+  dlg.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.a; if (k) a[k] = e.target.value; });
+  dlg.addEventListener('keydown', (e) => {
+    const b = e.target.closest && e.target.closest('[role=radio]'); if (!b || !['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault(); const all = [...b.parentElement.querySelectorAll('[role=radio]')], n = all.length, i = all.indexOf(b);
+    const to = all[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + n) % n];
+    if (a[to.dataset.k] !== to.dataset.v) to.click(); to.focus();
+  });
+  dlg.addEventListener('submit', (e) => { if (e.target.closest('.obfld')) e.preventDefault(); }, true);
   dlg.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, i = f.querySelector('input'), v = i.value.trim(); if (v) { const k = f.dataset.list; if (!a[k].includes(v)) a[k].push(v.slice(0, 60)); i.value = ''; draw(); dlg.querySelector(`form[data-list="${k}"] input`).focus(); } });
   dlg.addEventListener('dragover', (e) => { const z = e.target.closest('.drop2'); if (z) { e.preventDefault(); z.classList.add('over'); } });
   dlg.addEventListener('dragleave', (e) => { const z = e.target.closest('.drop2'); if (z) z.classList.remove('over'); });
@@ -62,10 +71,12 @@ async function open(m) {
   }
 }
 
-const opt = (list, key, single) => `<div class="opts" role="group">${list.map((x) => {
-  const [val, label] = Array.isArray(x) ? x : [x, x];
+// single = one answer (a radio group: arrow keys move, the checked one is the tab stop); otherwise toggles
+const opt = (list, key, single, label = '') => `<div class="opts" role="${single ? 'radiogroup' : 'group'}"${label ? ` aria-label="${esc(label)}"` : ''}>${list.map((x, i) => {
+  const [val, text] = Array.isArray(x) ? x : [x, x];
   const on = single ? a[key] === val : a[key].includes(val);
-  return `<button type="button" class="opt2" data-k="${key}" data-v="${esc(val)}"${single ? ' data-single="1"' : ''} aria-pressed="${on}">${check}${esc(label)}</button>`;
+  const tab = single && !(on || (!a[key] && i === 0)) ? ' tabindex="-1"' : '';
+  return `<button type="button" class="opt2" data-k="${key}" data-v="${esc(val)}"${single ? ` data-single="1" role="radio" aria-checked="${on}"${tab}` : ` aria-pressed="${on}"`}>${check}${esc(text)}</button>`;
 }).join('')}</div>`;
 const own = (key, ph) => `<form class="own" data-list="${key}" autocomplete="off"><input class="inp" placeholder="${ph}" maxlength="60" aria-label="${ph}"><button class="btn">Add</button></form>`;
 const extra = (key, base) => a[key].filter((x) => !base.includes(x));
@@ -73,9 +84,11 @@ const extra = (key, base) => a[key].filter((x) => !base.includes(x));
 function pane() {
   const s = steps[at];
   if (s === 'welcome') return `<div class="hero"><svg class="gob" aria-hidden="true"><use href="#gob"/></svg>
-    <h2>Welcome to JobGoblin</h2><p class="lead">I'm Gobby, your career coach. A few quick questions so my advice fits you. It takes about a minute, and you can change your answers later.</p></div>`;
+    <h2>Welcome to JobGoblin</h2><p class="lead">I'm Gobby, your career coach. A few quick questions so my advice fits you. It takes about a minute, and you can change your answers later.</p>
+    <label class="fld obfld">What should Gobby call you?<input data-a="name" maxlength="40" autocomplete="given-name" placeholder="First name" value="${esc(a.name)}"></label></div>`;
   if (s === 'looking') return `<h2>What are you looking for?</h2><p class="lead">Pick as many as you like.</p>${opt(LOOKING, 'looking_for')}
-    <h3>Where are you in school?</h3>${opt(STAGES, 'stage', 1)}`;
+    <h3>Where are you in school?</h3>${opt(STAGES, 'stage', 1, 'Where are you in school?')}
+    <h3>Where do you want to work?</h3><label class="fld obfld"><span class="sr">City and state</span><input data-a="location" maxlength="120" autocomplete="address-level2" placeholder="City, state (like Miami, FL)" value="${esc(a.location)}"></label><p class="hint2">Used to find jobs near you. Leave it blank if you're not sure yet.</p>`;
   if (s === 'interests') {
     const base = INTERESTS.concat(extra('interests', INTERESTS));
     return `<h2>What are you into?</h2><p class="lead">These help Gobby suggest jobs you'd actually like.</p>${opt(base, 'interests')}${own('interests', 'Something else you\'re into')}`;
@@ -138,8 +151,8 @@ async function onClick(e) {
     const k = b.dataset.k, v = b.dataset.v;
     if (b.dataset.single) a[k] = a[k] === v ? null : v;
     else a[k] = a[k].includes(v) ? a[k].filter((x) => x !== v) : [...a[k], v];
-    b.setAttribute('aria-pressed', b.dataset.single ? a[k] === v : a[k].includes(v));
-    if (b.dataset.single) dlg.querySelectorAll(`[data-k="${k}"]`).forEach((x) => x !== b && x.setAttribute('aria-pressed', 'false'));
+    if (b.dataset.single) dlg.querySelectorAll(`[data-k="${k}"]`).forEach((x) => { const on = x === b && a[k] === v; x.setAttribute('aria-checked', on); x.tabIndex = on || (!a[k] && x === b) ? 0 : -1; });
+    else b.setAttribute('aria-pressed', a[k].includes(v));
     return;
   }
   switch (b.dataset.act) {
@@ -148,13 +161,15 @@ async function onClick(e) {
     case 'pick': { if (mode === 'preview') return JG.toast('Uploads are off in the preview. New students upload their resume here.'); const [f] = await JG.files.pick(JG.files.RESUME_TYPES); if (f) upload(f); return; }
     case 'nores': resumeDone = null; return finish(true);
     case 'next': {
+      if (mode !== 'preview' && steps[at] === 'welcome' && a.name.trim() && JG.setName) JG.setName(a.name);
       if (mode !== 'preview' && steps[at] !== 'welcome' && steps[at] !== 'gift') JG.saveProfile(answers()); // keep answers as you go
       if (at < steps.length - 1) { at++; return draw(); }
       return finish();
     }
   }
 }
-const answers = () => ({ stage: a.stage, looking_for: a.looking_for.slice(0, 10), interests: a.interests.slice(0, 30), careers: a.careers.slice(0, 30), goals: a.goals.slice(0, 12) });
+const answers = () => ({ stage: a.stage, looking_for: a.looking_for.slice(0, 10), interests: a.interests.slice(0, 30), careers: a.careers.slice(0, 30), goals: a.goals.slice(0, 12),
+  ...(a.location.trim() ? { location: a.location.replace(/\s+/g, ' ').trim().slice(0, 120) } : {}) });
 async function upload(f) {
   if (mode === 'preview') return JG.toast('Uploads are off in the preview. New students upload their resume here.');
   if (uploading) return;

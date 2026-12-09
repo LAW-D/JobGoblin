@@ -78,26 +78,45 @@ export async function student(req, res) {
 }
 
 // One call to Claude without streaming. Returns the parsed response, or throws with a status.
-export async function claude(body) {
+// Sonnet 5.5 and Opus 5.5 answer a forced tool_choice ({type:"tool"} or "any") with a 400, so for them a forced
+// tool becomes "auto" plus a line in the system prompt, and the call is retried once if no tool call comes back.
+// Haiku still accepts the forced form, so it keeps it.
+// quick: no up-front thinking on Sonnet 5.5 (thinking counts against max_tokens and time). effort: low, medium or high.
+export async function claude(body, { quick = false, effort } = {}) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw Object.assign(new Error("ANTHROPIC_API_KEY is not set"), { status: 500, code: "no_key" });
-  let r;
-  for (let i = 0; i < 2; i++) {
-    r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify(body),
-    }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
-    if (![500, 503, 529].includes(r.status)) break; // busy for a moment: wait and try once more
-    await new Promise((z) => setTimeout(z, 1200));
+  const m = String(body.model || "");
+  const tc = body.tool_choice;
+  const want = tc && (tc.type === "tool" || tc.type === "any") && !/haiku/.test(m) ? tc.name || "*" : null;
+  if (want) {
+    const ask = want === "*" ? "Answer by calling one of your tools." : `Answer only by calling the ${want} tool, once. Don't answer in text.`;
+    body = { ...body, tool_choice: { type: "auto" }, system: Array.isArray(body.system) ? [...body.system, { type: "text", text: ask }] : [body.system, ask].filter(Boolean).join("\n\n") };
   }
-  if (!r.ok) {
-    const raw = await r.text().catch(() => "");
-    let why = raw; try { why = JSON.parse(raw).error?.message || raw; } catch {}
-    console.error("JobGoblin AI failed:", body.model, r.status, scrub(why).slice(0, 200));
-    throw Object.assign(new Error("The AI did not answer"), { status: r.status === 429 ? 429 : 502, detail: scrub(`${r.status} ${why}`).slice(0, 200) });
-  }
-  return r.json();
+  if (/sonnet|opus/.test(m) && (quick || effort)) body = { ...body, output_config: { ...body.output_config, effort: effort || "medium" } };
+  if (quick && /sonnet-5-5/.test(m)) body = { ...body, thinking: { type: "between_tools" } };
+  const send = async () => {
+    let r;
+    for (let i = 0; i < 2; i++) {
+      r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify(body),
+      }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+      if (![500, 503, 529].includes(r.status)) break; // busy for a moment: wait and try once more
+      await new Promise((z) => setTimeout(z, 1200));
+    }
+    if (!r.ok) {
+      const raw = await r.text().catch(() => "");
+      let why = raw; try { why = JSON.parse(raw).error?.message || raw; } catch {}
+      console.error("JobGoblin AI failed:", body.model, r.status, scrub(why).slice(0, 200));
+      throw Object.assign(new Error("The AI did not answer"), { status: r.status === 429 ? 429 : 502, code: r.status === 400 ? "ai_request" : undefined, detail: scrub(`${r.status} ${why}`).slice(0, 200) });
+    }
+    return r.json();
+  };
+  const called = (j) => (j.content || []).some((c) => c.type === "tool_use" && (want === "*" || c.name === want));
+  let j = await send();
+  if (want && !called(j) && j.stop_reason !== "max_tokens" && j.stop_reason !== "refusal") j = await send();
+  return j;
 }
 
 export const MODELS = {

@@ -27,11 +27,16 @@ async function create(kind, { title, content, job_id, note } = {}) {
   await sb().from('document_versions').insert({ document_id: data.id, content: c, note: note || 'Started' });
   return data.id;
 }
-function openDoc(id, ask) { pendingAsk = { id, ask }; JG.go('#/doc/' + id); }
+// Back returns to the page the document was opened from (Resumes, My jobs, Find jobs, a chat); a fresh load goes to Resumes.
+let backTo = '#/docs';
+const pageOf = (h) => { h = h || ''; if (/^#\/doc\//.test(h)) return null; if (/^#\/(docs|myjobs|jobs)\b/.test(h)) return h.match(/^#\/(docs|myjobs|jobs)\b/)[0]; if (/^#\/chat(\/[\w-]+)?$/.test(h)) return h; return '#/'; };
+const BACK_LABEL = { '#/docs': 'Resumes', '#/myjobs': 'My jobs', '#/jobs': 'Find jobs', '#/': 'Dashboard' };
+window.addEventListener('hashchange', (e) => { const from = pageOf(new URL(e.oldURL).hash); if (/^#\/doc\//.test(location.hash) && from) backTo = from; });
+function openDoc(id, ask) { pendingAsk = { id, ask }; const from = pageOf(location.hash); if (from) backTo = from; JG.go('#/doc/' + id); }
 
 // ---------- showing a document ----------
 async function show(id) {
-  root.innerHTML = `<div class="builder"><div class="bhead"><a class="back" href="#/">${JG.icon('back')}<span>Dashboard</span></a><span class="saved">Loading…</span></div></div>`;
+  root.innerHTML = `<div class="builder"><div class="bhead">${backLink()}<span class="saved">Loading…</span></div></div>`;
   const { data, error } = await sb().from('documents').select('*').eq('id', id).maybeSingle();
   if (location.hash !== '#/doc/' + id) return;
   if (error || !data) { root.innerHTML = `<div class="dash"><h1 style="text-align:left">That document isn't here anymore.</h1><p class="empty-note">It may have been deleted.</p><p><a class="btn primary" href="#/">Back to your dashboard</a></p></div>`; return; }
@@ -56,17 +61,22 @@ async function show(id) {
   if (ask) send(ask);
 }
 
+const TPLS = [['classic', 'Classic'], ['modern', 'Modern'], ['compact', 'Compact']];
+const backLink = () => `<a class="back" href="${esc(backTo)}" aria-label="Back to ${esc(BACK_LABEL[backTo] || 'chat')}">${JG.icon('back')}<span>Back</span></a>`;
 function draw() {
   root.innerHTML = `<div class="builder" data-tab="${tab}">
   <div class="bhead">
    <button class="menu" data-act="menu" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-   <a class="back" href="#/">${JG.icon('back')}<span>Dashboard</span></a>
+   ${backLink()}
    <input class="btitle" id="bTitle" value="${esc(doc.title)}" aria-label="Document name" maxlength="120">
-   <span class="saved" id="bSaved" aria-live="polite">Saved</span>
+   <span class="saved" id="bSaved" aria-live="polite" title="Saved">${JG.icon('check')}<span>Saved</span></span>
    <div class="spacer"></div>
-   <select id="bTpl" aria-label="Look"><option value="classic">Classic</option><option value="modern">Modern</option><option value="compact">Compact</option></select>
-   <button class="btn sm" data-act="history">${JG.icon('clock')}History</button>
-   <div class="menuwrap"><button class="btn sm primary" data-act="dl" aria-haspopup="menu" aria-expanded="false">${JG.icon('down')}Download</button></div>
+   <div class="hacts">
+    <label class="stylepick"><span>Style</span><select id="bTpl" aria-label="Style">${TPLS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+    <button class="btn sm" data-act="history">${JG.icon('clock')}History</button>
+    <div class="menuwrap"><button class="btn sm primary" data-act="dl" aria-haspopup="menu" aria-expanded="false">${JG.icon('down')}Download</button></div>
+   </div>
+   <div class="menuwrap hmore"><button class="iconbtn" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="Style, history and download">${JG.icon('dots')}</button></div>
   </div>
   <div class="bbody" style="position:relative">
    <div class="bpanel">
@@ -161,7 +171,7 @@ function drawForm() {
     <div class="grid2">${fld('Email', 'email', c.email, { type: 'email' })}${fld('Phone', 'phone', c.phone, { type: 'tel' })}</div>
     ${fld('City and state', 'location', c.location, { ph: 'Miami, FL' })}${fld('Links', 'links', lines(c.links), { area: 1, rows: 2, kind: 'lines', hint: 'optional, one per line', ph: 'linkedin.com/in/yourname' })}`) + c.order.map(sec).join('');
 }
-const jobOptions = () => `<option value="">${jobs.length ? 'No job picked' : 'No saved jobs yet'}</option>` + jobs.map((j) => `<option value="${j.id}"${job && job.id === j.id ? ' selected' : ''}>${esc(j.title)}${j.company ? ' at ' + esc(j.company) : ''}</option>`).join('');
+const jobOptions = (none = 'No job picked') => `<option value="">${jobs.length ? none : 'No saved jobs yet'}</option>` + jobs.map((j) => `<option value="${j.id}"${job && job.id === j.id ? ' selected' : ''}>${esc(j.title)}${j.company ? ' at ' + esc(j.company) : ''}</option>`).join('');
 function readField(t) {
   const v = t.value;
   if (t.dataset.kind === 'lines') return v.split('\n').map((s) => s.replace(/^\s*[-•*]\s+/, '').trim()).filter(Boolean);
@@ -228,6 +238,9 @@ const STEPS = [
   ['target', 'What it\'s for'], ['contact', 'Contact'], ['education', 'School'], ['work', 'Jobs'], ['volunteer', 'Volunteering'], ['activity', 'Clubs, sports and activities'],
   ['projects', 'Projects'], ['skills', 'Skills'], ['certs', 'Certifications'], ['awards', 'Awards and honors'], ['done', 'Write it up'],
 ];
+// The 11 steps in 4 chapters, so the setup reads as four short parts instead of one long list.
+const CHAPTERS = [['You', ['target', 'contact']], ['School', ['education']], ['Experience', ['work', 'volunteer', 'activity', 'projects']], ['Extras', ['skills', 'certs', 'awards', 'done']]];
+const chapterOf = (k) => CHAPTERS.findIndex(([, ks]) => ks.includes(k));
 const EXP_KIND = { work: '', volunteer: 'volunteer', activity: 'activity' };
 const HOW = {
   work: 'Paid or not, it counts: babysitting, lawn care, pet sitting, helping in a family business, part-time jobs.',
@@ -290,8 +303,11 @@ function stepBody(k) {
 function drawSetup() {
   const el = $('#bEdit', root), n = setup.step, [k, title] = STEPS[n], last = n === STEPS.length - 1;
   const skip = ['work', 'volunteer', 'activity', 'projects', 'certs', 'awards'].includes(k);
-  el.innerHTML = `<div class="setup"><div class="shead"><div class="sbar" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${n + 1}"><span style="width:${Math.round(((n + 1) / STEPS.length) * 100)}%"></span></div>
-    <div class="srow"><span class="sstep">${n + 1} of ${STEPS.length}</span><button type="button" class="btn sm quiet" data-sact="exit">Exit setup</button></div><h3>${title}</h3></div>
+  const ci = chapterOf(k), [cname, cks] = CHAPTERS[ci], within = cks.indexOf(k);
+  const bar = CHAPTERS.map(([name, ks], i) => { const fill = i < ci ? 100 : i > ci ? 0 : Math.round(((within + 1) / ks.length) * 100);
+    return `<button type="button" class="schap${i === ci ? ' on' : i < ci ? ' done' : ''}" data-schap="${i}"${i === ci ? ' aria-current="step"' : ''}><i><span style="width:${fill}%"></span></i>${name}</button>`; }).join('');
+  el.innerHTML = `<div class="setup"><div class="shead"><div class="schaps" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${n + 1}" aria-valuetext="${cname}, step ${n + 1} of ${STEPS.length}">${bar}</div>
+    <div class="srow"><span class="sstep">${cname} · ${within + 1} of ${cks.length}</span><button type="button" class="btn sm quiet" data-sact="exit">Exit setup</button></div><h3>${title}</h3></div>
     <div class="sbody">${stepBody(k)}</div>
     <div class="sfoot">${n ? '<button type="button" class="btn sm" data-sact="back">Back</button>' : ''}<span class="grow"></span>
      ${last ? `<button type="button" class="btn sm" data-sact="mine">I'll edit it myself</button><button type="button" class="btn sm primary" data-sact="write"${isEmpty() || busy ? ' disabled' : ''}>Write it up</button>`
@@ -356,7 +372,12 @@ async function writeUp() {
 }
 
 // ---------- saving and versions ----------
-const setSaved = (t) => { const s = $('#bSaved', root); if (s) s.textContent = t; };
+const setSaved = (t) => {
+  const s = $('#bSaved', root); if (!s) return;
+  const busyNow = /…$/.test(t), bad = /couldn|not saved|offline/i.test(t);
+  s.className = 'saved' + (busyNow ? ' busy' : bad ? ' bad' : ''); s.title = t;
+  s.innerHTML = `${busyNow ? '<i class="sdots" aria-hidden="true"></i>' : JG.icon(bad ? 'x' : 'check')}<span>${esc(t)}</span>`;
+};
 function edited() { changedSinceVersion = true; queueSave(); drawPreview(); }
 function queueSave() { pendingSave = true; setSaved('Saving…'); clearTimeout(saveT); saveT = setTimeout(saveNow, 700); }
 async function saveNow() {
@@ -435,13 +456,13 @@ function drawThread() {
   const th = $('#bThread', root);
   if (!th) return;
   const bot = (html) => `<div class="tmsg bot"><svg class="mini" aria-hidden="true"><use href="#gob"/></svg><div>${html}</div></div>`;
-  th.innerHTML = (doc.kind === 'resume' ? `<label class="fld" style="margin-bottom:4px">Tailoring for<select id="bJob">${jobOptions()}</select></label>` : '') +
-    bot(`<p>${intro()}</p>`) +
+  th.innerHTML = bot(`<p>${intro()}</p>`) +
     thread.map((m, i) => m.role === 'user' ? `<div class="tmsg me">${esc(m.content)}</div>`
       : bot(JG.md(m.content) + (m.changed && m.changed.length ? `<div class="change">${m.undone ? 'Undone.' : `<span>Changed: <b>${esc(m.changed.join(', '))}</b></span>${undoMap.has(m) ? `<button class="btn sm quiet" data-undo="${i}">Undo</button>` : ''}`}</div>` : ''))).join('') +
     (askError ? bot(askError) : '') +
     (busy ? bot(`<div class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span>${doc.kind === 'resume' ? 'Working on your resume' : 'Working on your letter'}</div>`) : '');
-  $('#bQuick', root).innerHTML = busy ? '' : quick().map(([t, q]) => `<button type="button" data-q="${esc(q)}">${esc(t)}</button>`).join('');
+  const pick = doc.kind === 'resume' ? `<label class="tchip${job ? ' on' : ''}" title="The job Gobby tailors your resume to"><span>For</span><select id="bJob" aria-label="Job to tailor your resume to">${jobOptions('Any job')}</select></label>` : '';
+  $('#bQuick', root).innerHTML = pick + (busy ? '' : quick().map(([t, q]) => `<button type="button" data-q="${esc(q)}">${esc(t)}</button>`).join(''));
   th.scrollTop = th.scrollHeight;
 }
 const labels = (keys = []) => [...new Set(keys.map((k) => LABEL[k] || k))];
@@ -480,7 +501,7 @@ async function undo(i) {
 async function uploadInto() {
   const [f] = await JG.files.pick(JG.files.RESUME_TYPES);
   if (!f) return;
-  if (!isEmpty() && !confirm('Replace what\'s in this resume with the one you upload? The current version stays in History.')) return;
+  if (!isEmpty() && !(await JG.confirm('Replace this resume with the upload?', { body: 'What\'s here now stays in History.', ok: 'Replace' }))) return;
   setTab('ask'); busy = true; askError = ''; thread.push({ role: 'user', content: `Uploaded ${f.name}` }); drawThread();
   try {
     const content = await JG.files.importResume(f);
@@ -519,12 +540,36 @@ async function restore() {
   JG.toast(`Restored version ${v.n}.`);
 }
 
+// ---------- menus: Download, and on phones the ⋯ menu (Style, History, Download) ----------
+let menuFrom = null;
+function closeMenus(refocus) {
+  const had = $$('.pop', root).length;
+  $$('.pop', root).forEach((p) => p.remove());
+  $$('[aria-haspopup=menu][aria-expanded=true]', root).forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  if (had && refocus && menuFrom && document.contains(menuFrom)) menuFrom.focus();
+  menuFrom = null;
+}
+function openMenu(btn, html) {
+  closeMenus(); menuFrom = btn; btn.setAttribute('aria-expanded', 'true');
+  btn.insertAdjacentHTML('afterend', `<div class="pop" role="menu">${html}</div>`);
+  const first = btn.parentNode.querySelector('.pop [role^=menuitem]'); if (first) first.focus();
+}
+root.addEventListener('keydown', (e) => {
+  const pop = e.target.closest && e.target.closest('.pop'); if (!pop) return;
+  const items = $$('[role^=menuitem]', pop), i = items.indexOf(e.target);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeMenus(true); }
+  if (e.key === 'Tab') return closeMenus();
+  const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null;
+  if (to === null) return;
+  e.preventDefault(); items[(to + items.length) % items.length].focus();
+});
+const dlItems = () => `<button role="menuitem" data-dl="pdf">${JG.icon('file')}PDF, best for applying</button><button role="menuitem" data-dl="docx">${JG.icon('edit')}Word, to edit in Word or Google Docs</button>`;
 // ---------- download ----------
-function closeMenus() { $$('.pop', root).forEach((p) => p.remove()); $$('[aria-expanded=true][data-act=dl]', root).forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 async function download(type, btn) {
   closeMenus();
-  const b = $('[data-act=dl]', root), was = b.innerHTML;
+  const b = $('[data-act=dl]', root), was = b.innerHTML, phone = !b.offsetParent;
   b.disabled = true; b.textContent = type === 'pdf' ? 'Making PDF…' : 'Making Word file…';
+  if (phone) JG.toast(type === 'pdf' ? 'Making your PDF…' : 'Making your Word file…', { ms: 2500 });
   try { if (pendingSave) await saveNow(); await P().download(doc.kind, viewing ? viewing.content : doc.content, type); }
   catch (e) { JG.toast(e.message || 'Couldn\'t make that file. Try again.'); console.warn(e); }
   finally { b.disabled = false; b.innerHTML = was; }
@@ -570,7 +615,7 @@ root.addEventListener('click', async (e) => {
   const t = e.target.closest('button,a');
   if (!e.target.closest('.lookwrap')) $$('.lookup', root).forEach((b) => { b.hidden = true; });
   if (!t || !doc) { if (!e.target.closest('.pop')) closeMenus(); return; }
-  if (!t.closest('.pop') && t.dataset.act !== 'dl') closeMenus();
+  if (!t.closest('.pop') && t.dataset.act !== 'dl' && t.dataset.act !== 'more') closeMenus();
   const c = doc.content;
   if (t.dataset.tab) return setTab(t.dataset.tab);
   // guided setup
@@ -581,6 +626,7 @@ root.addEventListener('click', async (e) => {
     if (a === 'exit' || a === 'mine') return endSetup('edit');
     if (a === 'write') return writeUp();
   }
+  if (t.dataset.schap !== undefined && setup) return stepTo(STEPS.findIndex(([k]) => k === CHAPTERS[+t.dataset.schap][1][0]));
   if (t.dataset.sadd) return addFromSetup(t.dataset.sadd);
   const sx = [...t.attributes].find((x) => x.name.startsWith('data-sex-'));
   if (sx) return addFromSetup(sx.name.slice(9), sx.value);
@@ -594,7 +640,7 @@ root.addEventListener('click', async (e) => {
   }
   if (t.dataset.sdel) {
     const [arr, i] = t.dataset.sdel.split('.'), it = c[arr][+i];
-    if (it && Object.values(it).some((v) => (Array.isArray(v) ? v.length : v && v !== it.kind)) && !confirm('Remove this?')) return;
+    if (it && Object.values(it).some((v) => (Array.isArray(v) ? v.length : v && v !== it.kind)) && !(await JG.confirm('Remove this entry?', { ok: 'Remove', danger: true }))) return;
     c[arr].splice(+i, 1); edited(); return drawForm();
   }
   if (t.dataset.pick !== undefined) return pickLookup(t);
@@ -620,7 +666,7 @@ root.addEventListener('click', async (e) => {
   if (t.dataset.add) { const a = t.dataset.add; c[a].push(BLANK[a]()); open.add(a); drawForm(); edited(); const en = $$(`.entry[data-arr="${a}"]`, root).pop(); if (en) en.querySelector('input').focus(); return; }
   if (t.dataset.eact) {
     const en = t.closest('.entry'), arr = c[en.dataset.arr], i = +en.dataset.i;
-    if (t.dataset.eact === 'del') { const it = arr[i]; if (Object.values(it).some((v) => (Array.isArray(v) ? v.length : v)) && !confirm('Remove this entry?')) return; arr.splice(i, 1); }
+    if (t.dataset.eact === 'del') { const it = arr[i]; if (Object.values(it).some((v) => (Array.isArray(v) ? v.length : v)) && !(await JG.confirm('Remove this entry?', { ok: 'Remove', danger: true }))) return; arr.splice(i, 1); }
     else { const j = i + (t.dataset.eact === 'up' ? -1 : 1); if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
     drawForm(); edited(); return;
   }
@@ -628,17 +674,19 @@ root.addEventListener('click', async (e) => {
     case 'menu': return JG.sideOpen(true);
     case 'setup': return startSetup();
     case 'newresume': e.preventDefault(); return JG.views.dash && JG.views.dash.newResume();
-    case 'history': histOpen = !histOpen; drawHistory(); if (histOpen && !versions) loadVersions(); return;
+    case 'history': closeMenus(); histOpen = !histOpen; drawHistory(); if (histOpen && !versions) loadVersions(); return;
     case 'closehist': histOpen = false; viewing = null; drawHistory(); drawPreview(); return;
     case 'restore': return restore();
     case 'current': viewing = null; drawPreview(); drawHistory(); return;
-    case 'dl': {
+    case 'dl': if ($('.pop', t.parentNode)) return closeMenus(); return openMenu(t, dlItems());
+    case 'more': {
       if ($('.pop', t.parentNode)) return closeMenus();
-      t.setAttribute('aria-expanded', 'true');
-      t.insertAdjacentHTML('afterend', `<div class="pop" role="menu"><button role="menuitem" data-dl="pdf">${JG.icon('file')}PDF, best for applying</button><button role="menuitem" data-dl="docx">${JG.icon('edit')}Word, to edit in Word or Google Docs</button></div>`);
-      return;
+      const cur = doc.content.template;
+      return openMenu(t, `<div class="plabel" role="presentation">Style</div>${TPLS.map(([v, l]) => `<button role="menuitemradio" aria-checked="${cur === v}" data-tpl="${v}">${cur === v ? JG.icon('check') : '<i class="ic"></i>'}${l}</button>`).join('')}
+        <hr role="separator"><button role="menuitem" data-act="history">${JG.icon('clock')}History</button>${dlItems()}`);
     }
   }
+  if (t.dataset.tpl) { doc.content.template = t.dataset.tpl; $('#bTpl', root).value = t.dataset.tpl; edited(); closeMenus(true); return JG.toast(`Style: ${(TPLS.find((x) => x[0] === t.dataset.tpl) || [])[1]}`, { ms: 1800 }); }
   if (t.dataset.dl) return download(t.dataset.dl);
   if (t.dataset.ver !== undefined) {
     const i = +t.dataset.ver, v = versions[i];

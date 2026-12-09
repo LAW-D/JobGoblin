@@ -14,7 +14,7 @@
    LAYOUT: left sidebar of chats, top bar with model picker, centred greeting and composer */
 :root{color-scheme:light dark;
 --bg:light-dark(#fbfaf6,#141613);--side:light-dark(#f1efe7,#1b1e1a);--card:light-dark(#ffffff,#22261f);
---ink:light-dark(#1d211b,#ecefe6);--mute:light-dark(#6a7064,#9aa293);--line:light-dark(#e2dfd3,#30352c);
+--ink:light-dark(#1d211b,#ecefe6);--mute:light-dark(#5f665a,#9aa293);--line:light-dark(#e2dfd3,#30352c);--field-line:light-dark(#9fa496,#5d6456);
 --brand:light-dark(#2f6b3a,#7cc489);--brand-ink:light-dark(#ffffff,#0f1a10);--soft:light-dark(#e6efe3,#26321f);--gold:#d9a521}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -52,7 +52,7 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .memdlg pre{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--soft);border-radius:10px;padding:12px;max-height:50vh;overflow:auto;margin:0 0 16px}
 .memdlg .row2{display:flex;gap:8px;justify-content:flex-end}
 .memdlg button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px}
-.memdlg button.danger{color:#c0392b}
+.memdlg button.danger{color:var(--bad)}
 .paycard{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--soft);max-width:560px}
 .paycard p{margin:0 0 8px}.paycard ul{margin:0 0 12px;padding-left:20px}
 .paybtn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border-radius:999px;background:var(--brand);color:var(--brand-ink);font-weight:600;text-decoration:none}
@@ -149,6 +149,7 @@ textarea::placeholder{color:var(--mute)}
 </style>
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/builder2.css">
+<link rel="stylesheet" href="/assets/dash2.css">
 <script>
 // Hide the app until we know you're logged in, so it never flashes before the login page.
 (function(){var d=document.documentElement;d.classList.add('gate');
@@ -157,10 +158,10 @@ textarea::placeholder{color:var(--mute)}
  window.jgReveal=function(){d.classList.remove('gate')};
  // an admin invite link opened while logged out: keep it for right after login
  var inv=/^#\/admin-invite\/([0-9a-f]{64})$/.exec(location.hash);if(inv)try{sessionStorage.setItem('jg-invite',inv[1])}catch(e){}
- if(!has){fetch('/api/config').then(function(r){return r.json()}).then(function(c){if(c.url&&c.anonKey)location.replace('/login.html'+(inv?'#login':''));else jgReveal()}).catch(jgReveal)}
+ if(!has){fetch('/api/config').then(function(r){return r.json()}).then(function(c){if(c.url&&c.anonKey)location.replace(inv?'/login.html#login':'/welcome.html');else jgReveal()}).catch(jgReveal)}
  setTimeout(jgReveal,6000)})();
 </script>
-<style>html.gate body{visibility:hidden}html.gate{background:light-dark(#fbfaf6,#141613)}</style>
+<style>html.gate body{visibility:hidden}html.gate{background:light-dark(#fbfaf6,#141613)}html.gate::before{content:"Loading…";position:fixed;inset:0;display:grid;place-items:center;font:600 15px/1 system-ui,sans-serif;color:light-dark(#5f665a,#9aa293)}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha256-/anWf4DM5AdPeNY3O7E26Ew0yyNbipHF5ChAaNpt3EI=" crossorigin="anonymous"></script>
 <script src="/auth.js"></script>
 <script src="/assets/files.js" defer></script>
@@ -186,6 +187,7 @@ textarea::placeholder{color:var(--mute)}
   </symbol>
   <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
   <symbol id="i-brief" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
   <symbol id="i-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
@@ -244,7 +246,7 @@ textarea::placeholder{color:var(--mute)}
   </div>
  </aside>
  <div class="scrim" id="scrim"></div>
- <dialog class="memdlg plandlg" id="planDlg"><h2>Upgrade JobGoblin</h2><p class="sub" id="planSub">Free includes 25 messages (5 of them Gold), refilled every 5 hours.</p><div id="planBody"></div><div class="row2"><button type="button" id="planClose">Close</button></div></dialog>
+ <dialog class="memdlg plandlg" id="planDlg"><button type="button" class="xbtn" id="planX" aria-label="Close"><svg width="18" height="18" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Upgrade JobGoblin</h2><p class="sub" id="planSub">Free includes 25 messages (5 of them Gold), refilled every 5 hours.</p><div id="planBody"></div><div class="row2"><button type="button" id="planClose">Close</button></div></dialog>
  <dialog class="memdlg" id="memDlg"><h2>What Gobby remembers</h2><p class="sub">Gobby keeps short notes from your chats so it can help you better next time. Only you can see them.</p><pre id="memText">Loading…</pre><div class="row2"><button type="button" class="danger" id="memClear">Forget everything</button><button type="button" id="memClose">Close</button></div></dialog>
  <main class="view" id="vChat" hidden>
   <header>
@@ -271,6 +273,7 @@ textarea::placeholder{color:var(--mute)}
  <main class="view" id="vDash" hidden></main>
  <main class="view" id="vDoc" hidden></main>
  <main class="view" id="vJobs" hidden></main>
+ <nav class="tabbar" id="tabbar" aria-label="Pages"><a href="#/" data-tab="home"><svg aria-hidden="true"><use href="#i-dash"/></svg><span>Home</span></a><a href="#/jobs" data-tab="find"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Find</span></a><a href="#/myjobs" data-tab="jobs"><svg aria-hidden="true"><use href="#i-brief"/></svg><span>My jobs</span></a><a href="#/docs" data-tab="docs"><svg aria-hidden="true"><use href="#i-file"/></svg><span>Resumes</span></a><a href="#/chat" data-tab="chat"><svg aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></a></nav>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -307,6 +310,11 @@ const CHIPS=['Polish my resume','Find part-time jobs','Practice an interview','W
 const hr=new Date().getHours();
 JG.hello=()=>hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
 JG.name=()=>((JG.me&&JG.me.user_metadata&&JG.me.user_metadata.name)||'').trim();
+// what Gobby calls the student (account details, not their profile); updates the greeting and the account button
+JG.setName=async n=>{n=String(n||'').replace(/\s+/g,' ').trim().slice(0,60);if(!n||!sb||n===JG.name())return true;
+ const {data,error}=await sb.auth.updateUser({data:{name:n}});if(error){JG.toast('Couldn\'t save your name. Try again later.');return false}
+ JG.me=me=data&&data.user&&data.user.user_metadata?data.user:{...me,user_metadata:{...((me&&me.user_metadata)||{}),name:n}};greet(n.split(' ')[0]);$('#meName').textContent=n;$('#mmName').textContent=n;
+ $('#meAv').textContent=n.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();if(JG.views.dash&&JG.views.dash.planChanged)JG.views.dash.planChanged();return true};
 JG.icon=(n,c='')=>`<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 JG.when=iso=>{const d=new Date(iso);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(d.toDateString()!==new Date().toDateString()?' tomorrow':'')};
 JG.day=iso=>new Date(iso).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
@@ -320,11 +328,13 @@ JG.relogin=async()=>{try{await sb.auth.signOut({scope:'local'})}catch{}forgetLog
 // Calls one of JobGoblin's own server endpoints. Always resolves to { ok, status, data }.
 JG.api=async(path,body,method='POST')=>{
  try{const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(await JG.authHeader())},body:body===undefined?undefined:JSON.stringify(body)});
-  let data={};try{data=await r.json()}catch{}return {ok:r.ok,status:r.status,data}}
+  let data={};try{data=await r.json()}catch{}if(!r.ok&&data.detail)console.warn('Gobby:',path,data.detail);return {ok:r.ok,status:r.status,data}}
  catch(e){return {ok:false,status:0,data:{error:'No connection. Check your internet and try again.'}}}};
-JG.toast=(msg,o={})=>{const t=document.createElement('div');t.className='toast';t.innerHTML=`<span>${esc(msg)}</span>${o.action?`<button type="button">${esc(o.action)}</button>`:''}`;
- if(o.action)t.querySelector('button').addEventListener('click',()=>{t.remove();o.onAction&&o.onAction()});
- $('#toasts').append(t);setTimeout(()=>t.remove(),o.ms||(o.action?8000:4000))};
+// a short message at the bottom (top on Find jobs phones); at most 2 at once, newest last, each with a close button
+JG.toast=(msg,o={})=>{const t=document.createElement('div');t.className='toast';t.innerHTML=`<span>${esc(msg)}</span>${o.action?`<button type="button" class="tact">${esc(o.action)}</button>`:''}<button type="button" class="tx" aria-label="Dismiss"><svg width="16" height="16" aria-hidden="true"><use href="#i-x"/></svg></button>`;
+ if(o.action)t.querySelector('.tact').addEventListener('click',()=>{t.remove();o.onAction&&o.onAction()});
+ t.querySelector('.tx').addEventListener('click',()=>t.remove());
+ const box=$('#toasts');box.append(t);while(box.children.length>2)box.firstElementChild.remove();setTimeout(()=>t.remove(),o.ms||(o.action?8000:4000))};
 // turn the AI's plain text into safe HTML: paragraphs, "- " bullets, **bold**
 const md=JG.md=src=>{
  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
@@ -348,6 +358,8 @@ function route(force){if(!ready)return;
  if(current&&current!==name&&JG.views[current]&&JG.views[current].leave)JG.views[current].leave();
  for(const k in VIEWS)VIEWS[k].hidden=k!==name;
  current=name;sideOpen(false);document.body.dataset.view=name;
+ document.body.toggleAttribute('data-tabs',hasDash&&(name==='dash'||name==='jobs')); // the phone tab bar, on the main pages only
+ const tab=name==='jobs'?'find':name==='dash'?(sub==='home'?'home':sub):'';$$('#tabbar a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.tab===tab)&&a.setAttribute('aria-current','page'));
  $('#navDash').classList.toggle('on',sub==='home');$('#navJobs').classList.toggle('on',name==='jobs');
  $('#navMyJobs').classList.toggle('on',sub==='jobs');$('#navDocs').classList.toggle('on',sub==='docs');
  if(name==='chat')chatRoute(id);else if(name==='dash'&&JG.views.dash)JG.views.dash.show(sub);else if(JG.views[name])JG.views[name].show(id);
@@ -371,7 +383,7 @@ async function loadChats(){if(!sb)return;
  const {data,error}=await sb.from('conversations').select('id,title').order('updated_at',{ascending:false}).limit(50);
  if(error){console.warn('chats:',error.message);return}chats=data;drawRecents()}
 JG.loadChats=loadChats;
-async function deleteChat(id){const c=chats.find(x=>x.id===id);if(!confirm(`Delete "${c?c.title:'this chat'}"? This can't be undone.`))return;
+async function deleteChat(id){const c=chats.find(x=>x.id===id);if(!(await JG.confirm(`Delete "${c?c.title:'this chat'}"?`,{body:'This can\'t be undone.',ok:'Delete',danger:true})))return;
  const {error}=await sb.from('conversations').delete().eq('id',id);
  if(error){JG.toast('Couldn\'t delete that chat. Try again.');return}
  chats=chats.filter(x=>x.id!==id);if(id===convId)JG.go('#/chat');else drawRecents()}
@@ -403,8 +415,8 @@ function planCards(only,all){const list=planList(only).filter(([id])=>all||planL
  if(!list.length)return '';const soon=list.some(([id])=>!planLink(id));
  return `<div class="plans">`+list.map(([id,name,x])=>{const l=planLink(id);return `<div class="plan${id==='pro'?' best':''}"><div class="pname">${name}</div><div class="pprice">${esc(x.price)}<span>/month</span></div>
   <ul>${PERKS[id](x).map(t=>`<li>${esc(t)}</li>`).join('')}${l?'<li>Cancel anytime</li>':''}</ul>
-  ${l?`<a class="paybtn" href="${esc(l)}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a>`:'<span class="paybtn off" aria-disabled="true">Coming soon</span>'}</div>`}).join('')+`</div><p class="refill" style="margin-top:4px!important">Unlimited means fair use, up to 1,000 messages a day.</p>`
-  +(soon?'<p class="refill">Paid plans open soon. Until then, the free plan keeps working.</p>':'')
+  ${l?`<a class="paybtn" href="${esc(l)}" target="_blank" rel="noopener">${paidPlan()==='free'?'Get':'Switch to'} ${name}</a>`:'<span class="paybtn off" aria-disabled="true">Coming soon</span>'}</div>`}).join('')+`</div><p class="refill" style="margin-top:4px!important">No limit for normal use (fair-use cap: 1,000 messages a day).</p>`
+  +(soon?'<p class="refill">Paid plans open soon. Until then, the free plan keeps working.</p>':'<p class="trust">Checkout is on Stripe and opens in a new tab. Plans renew every month until you cancel, and you can cancel anytime from <b>Manage plan</b>. Not your card? Ask a parent first.</p>')
   +(testing()?'<p class="testnote"><b>Test mode.</b> Only site owners see this until Stripe takes real payments. Pay with card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>':'')}
 // the free trial, for anyone who hasn't had one while the owner has it switched on (the server decides: trial_offer)
 JG.offer=null;
@@ -426,7 +438,7 @@ JG.aiError=(d={},status)=>{
  if(status===401||d.code==='login'){JG.relogin();return ''}
  if(d.code==='paywall'||d.code==='upsell')return JG.paywall(d.error,d.resetAt,d.code==='upsell'?['pro']:null);
  if(d.code==='limit')return `<p>${esc(d.error)}</p>`+(d.resetAt?`<p class="refill">More at ${JG.when(d.resetAt)}.</p>`:'');
- if(d.code==='no_key')return '<p>My brain isn\'t plugged in yet. Whoever runs this site needs to add an AI key in Vercel.</p>';
+ if(d.code==='no_key')return '<p>Gobby is offline right now. Try again in a few minutes.</p>';
  if(status===429)return '<p>Gobby needs a short breather. Try again in a minute.</p>';
  return `<p>${esc(d.error||'Something went wrong reaching JobGoblin. Try again.')}</p>`};
 $('#upBtn').addEventListener('click',()=>{const b=$('#upBtn');sideOpen(false);
@@ -440,7 +452,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-tria
   JG.toast(`${data.plan==='plus'?'Plus':'Pro'} is yours free until ${JG.day(data.endsAt)}.`)}
  else{JG.offer=null;drawPlan();$$('.trialoffer').forEach(x=>x.remove());JG.toast(error?'Couldn\'t start the trial. Try again in a moment.':'The free trial isn\'t available for this account.')}});
 JG.upgrade=()=>$('#upBtn').click();
-$('#planClose').addEventListener('click',()=>$('#planDlg').close());
+$('#planClose').addEventListener('click',()=>$('#planDlg').close());$('#planX').addEventListener('click',()=>$('#planDlg').close());
 // coming back from the Stripe portal tab after switching or cancelling
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)loadPlan()});
 // coming back from Stripe: check for the new plan a few times while Stripe tells our server
@@ -483,13 +495,20 @@ const openMemory=async()=>{$('#memText').textContent='Loading…';memDlg.showMod
  const {data,error}=await sb.from('memories').select('notes').maybeSingle();
  $('#memText').textContent=error?'Memory isn\'t set up yet.':(data&&data.notes.trim())||'Nothing yet. Chat with Gobby and it will remember useful things, like your goals and the jobs you want.'};
 $('#memClose').addEventListener('click',()=>memDlg.close());
-$('#memClear').addEventListener('click',async()=>{if(!confirm('Make Gobby forget everything it remembers about you?'))return;
+$('#memClear').addEventListener('click',async()=>{if(!(await JG.confirm('Make Gobby forget everything it remembers about you?',{ok:'Forget everything',danger:true})))return;
  const {error}=await sb.from('memories').delete().not('user_id','is',null);
  $('#memText').textContent=error?'Could not clear memory. Try again.':'Forgotten. Gobby starts fresh.'});
 
 // ---------- your profile menu (click your name at the bottom of the sidebar) ----------
 JG.dialog=html=>{const d=document.createElement('dialog');d.className='dlg';d.innerHTML=html;document.body.append(d);
  d.addEventListener('close',()=>d.remove());d.addEventListener('click',e=>{if(e.target.closest('[data-close]'))d.close()});d.showModal();return d};
+// App-styled confirm and rename boxes (the browser's own look like system alerts on phones). Both resolve when closed.
+JG.confirm=(title,o={})=>new Promise(res=>{let ok=false;
+ const d=JG.dialog(`<form class="cfm" novalidate><h2>${esc(title)}</h2>${o.body?`<p class="sub">${esc(o.body)}</p>`:''}<div class="acts"><button type="button" class="btn" data-close>${esc(o.cancel||'Cancel')}</button><button class="btn ${o.danger?'danger':'primary'}">${esc(o.ok||'OK')}</button></div></form>`);
+ d.querySelector('form').addEventListener('submit',e=>{e.preventDefault();ok=true;d.close()});d.addEventListener('close',()=>res(ok));d.querySelector('.acts .btn:last-child').focus()});
+JG.ask=(title,o={})=>new Promise(res=>{let v=null;
+ const d=JG.dialog(`<form class="cfm" novalidate><h2>${esc(title)}</h2><label class="fld">${esc(o.label||'Name')}<input name="v" maxlength="${o.max||120}" value="${esc(o.value||'')}" required></label><div class="acts"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${esc(o.ok||'Save')}</button></div></form>`);
+ const i=d.querySelector('input');d.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const x=i.value.replace(/\s+/g,' ').trim();if(!x)return i.focus();v=x;d.close()});d.addEventListener('close',()=>res(v));i.focus();i.select()});
 const meBtn=$('#meBtn'),meMenu=$('#meMenu');
 const menuItems=()=>$$('[role=menuitem],[role=radio]',meMenu).filter(b=>!b.closest('[hidden]'));
 const meOpen=o=>{meMenu.hidden=!o;meBtn.setAttribute('aria-expanded',o);if(o){drawTheme();menuItems()[0].focus()}};
@@ -664,7 +683,7 @@ const domReady=new Promise(r=>document.readyState==='loading'?document.addEventL
  if(!sb){await domReady;jgReveal();ready=true;route(true);return}
  const {data}=await sb.auth.getSession();
  stashInvite();
- if(!data.session){location.replace('/login.html'+(INVITE.test(location.hash)?'#login':''));return}
+ if(!data.session){location.replace(INVITE.test(location.hash)?'/login.html#login':'/welcome.html');return}
  sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/login.html#login')});
  const u=me=JG.me=data.session.user,name=JG.name();
  greet(name.split(' ')[0]);$('#meName').textContent=name||u.email;
