@@ -1,8 +1,3 @@
--- JobGoblin: changing the free trial needs a fresh 6-digit code from the owner's authenticator app.
--- The code is checked by Supabase Auth. This function only accepts a login that passed that check
--- in the last 10 minutes, so a stolen password alone can't flip the trial from the site.
-
--- Did this login pass an authenticator-app check recently?
 create or replace function public.fresh_two_factor() returns boolean
 language sql stable set search_path = '' as $$
   select coalesce(auth.jwt() ->> 'aal', '') = 'aal2' and exists (
@@ -13,7 +8,6 @@ $$;
 revoke all on function public.fresh_two_factor() from public, anon;
 grant execute on function public.fresh_two_factor() to authenticated;
 
--- Owner tools also report whether an authenticator app is set up.
 create or replace function public.owner_settings() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare s public.app_settings%rowtype;

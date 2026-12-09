@@ -1,15 +1,3 @@
-// Fills the shared pool of job listings for the "Find jobs" swipe screen.
-// A logged-in student calls it when they open that screen. It looks at where they want to work and what they're after,
-// and fetches fresh listings ONLY if that search hasn't been run in the last day and the free quotas allow it.
-// Students never talk to the job services directly and never see the keys.
-// Secrets (Supabase → Edge Functions → Secrets):
-//   JSEARCH_API_KEY                 OpenWeb Ninja JSearch (Google for Jobs listings). Free plan: 200 requests a month.
-//   USAJOBS_API_KEY, USAJOBS_EMAIL  USAJOBS (federal jobs, including student and recent-graduate roles). Free.
-// Optional: JSEARCH_DAILY (default 6) and JSEARCH_MONTHLY (default 190) caps on JSearch requests.
-// Searches follow the student's careers and interests (job_queries() in supabase/job-match.sql turns them into search
-// phrases like "veterinary assistant"), plus one general search for the kind of job they want. At most 2 JSearch
-// requests per visit; topics rotate day by day so every interest gets its turn.
-
 const env = (k: string) => Deno.env.get(k) || "";
 const SITES = ["https://www.jobgoblin.org", "https://jobgoblin.org"];
 const cors = (req: Request): Record<string, string> => {
@@ -17,7 +5,7 @@ const cors = (req: Request): Record<string, string> => {
   return { "Access-Control-Allow-Origin": SITES.includes(o) ? o : SITES[0], "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" };
 };
 function adminKey() {
-  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch { /* fall back */ }
+  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch {}
   return env("SUPABASE_SERVICE_ROLE_KEY");
 }
 function adminHeaders(extra: Record<string, string> = {}) {
@@ -30,25 +18,22 @@ async function db(path: string, method = "GET", body?: unknown, prefer = "return
   if (!r.ok) throw new Error(`database ${r.status} on ${path.split("?")[0]}`);
   return method === "GET" ? r.json() : null;
 }
-// Search phrases for the student's careers and interests. Falls back to their own words if the database can't say.
-async function topicsFor(labels: string[]): Promise<string[]> {
-  const clean = labels.map((l) => word(l, 60)).filter(Boolean);
-  try {
-    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/job_queries`, { method: "POST", headers: adminHeaders(), body: JSON.stringify({ labels: labels.slice(0, 30) }) });
-    if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d.map((x) => word(x, 60)).filter(Boolean).slice(0, 6); }
-  } catch { /* fall back */ }
-  return [...new Set(clean)].slice(0, 6);
-}
 async function count(path: string) {
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, { method: "HEAD", headers: adminHeaders({ Prefer: "count=exact", Range: "0-0" }) });
   if (!r.ok) throw new Error(`database ${r.status} counting`);
   return +(r.headers.get("content-range") || "").split("/")[1] || 0;
 }
 
-// Same rule as jg_place() in the database, so listings and students line up.
 export const place = (loc: unknown) => String(loc || "").toLowerCase().replace(/[^a-z0-9, ]+/g, " ").replace(/\s+/g, " ").trim();
 const word = (s: unknown, n = 40) => String(s || "").toLowerCase().replace(/[^a-z0-9 &+/-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-// deno-lint-ignore no-control-regex
+async function topicsFor(labels: string[]): Promise<string[]> {
+  const clean = labels.map((l) => word(l, 60)).filter(Boolean);
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/job_queries`, { method: "POST", headers: adminHeaders(), body: JSON.stringify({ labels: labels.slice(0, 30) }) });
+    if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d.map((x) => word(x, 60)).filter(Boolean).slice(0, 6); }
+  } catch { return [...new Set(clean)].slice(0, 6); }
+  return [...new Set(clean)].slice(0, 6);
+}
 const text = (s: unknown, n: number) => String(s ?? "").replace(/<[^>]*>/g, " ").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, n);
 const https = (u: unknown) => { const s = String(u || ""); try { return s.length <= 1000 && new URL(s).protocol === "https:" ? s : ""; } catch { return ""; } };
 const day = (v: unknown) => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
@@ -59,30 +44,45 @@ const pay = (lo: unknown, hi: unknown, per: unknown) => {
   const f = (x: number) => "$" + (x >= 1000 ? Math.round(x).toLocaleString("en-US") : x % 1 ? x.toFixed(2) : String(x));
   return text((a > 0 && b > 0 && a !== b ? `${f(a)} to ${f(b)}` : f(a > 0 ? a : b)) + (unit ? " " + unit : ""), 120);
 };
-type Row = { source: string; source_id: string; title: string; company: string; location: string; remote: boolean; job_type: string; salary: string; description: string; apply_url: string; publisher: string; search_key: string; posted_at: string | null; fetched_at: string };
+type Row = { source: string; source_id: string; title: string; company: string; location: string; remote: boolean; job_type: string; salary: string; description: string; apply_url: string; publisher: string; search_key: string; posted_at: string | null; fetched_at: string; logo_url: string; company_site: string };
 
-// deno-lint-ignore no-explicit-any
+const BOARDS = /(^|\.)(indeed|linkedin|glassdoor|ziprecruiter|monster|simplyhired|careerbuilder|snagajob|greenhouse|lever|myworkdayjobs|workday|smartrecruiters|icims|jobvite|taleo|ashbyhq|workable|bamboohr|recruitee|applytojob|paylocity|adp|ultipro|dayforcehcm|successfactors|oraclecloud|dice|handshake|joinhandshake|google|facebook|usajobs|governmentjobs)\.[a-z.]+$/;
+const domain = (u: unknown) => {
+  let h = "";
+  try { const s = String(u || "").trim(); h = s ? new URL(/^[a-z]+:\/\//i.test(s) ? s : `https://${s}`).hostname.toLowerCase().replace(/^www\d?\./, "") : ""; } catch { return ""; }
+  return h.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(h) && !BOARDS.test(h) ? h : "";
+};
+const logo = (u: unknown) => { const s = https(u); try { return s && /^encrypted-tbn[0-3]\.gstatic\.com$/.test(new URL(s).hostname) ? s : ""; } catch { return ""; } };
+const AGENCY: [RegExp, string][] = [
+  [/veterans affairs/i, "va.gov"], [/defense|army|navy|air force|marine|space force|national guard/i, "defense.gov"], [/homeland security|tsa|customs|fema|coast guard/i, "dhs.gov"],
+  [/agriculture|forest service/i, "usda.gov"], [/interior|park service|fish and wildlife|land management/i, "doi.gov"], [/health and human|nih|cdc|fda|indian health/i, "hhs.gov"],
+  [/justice|fbi|marshals|prisons/i, "justice.gov"], [/treasury|internal revenue|irs/i, "treasury.gov"], [/transportation|faa|aviation/i, "transportation.gov"],
+  [/energy/i, "energy.gov"], [/commerce|census|noaa|patent/i, "commerce.gov"], [/labor/i, "dol.gov"], [/education/i, "ed.gov"], [/state\b/i, "state.gov"],
+  [/housing and urban/i, "hud.gov"], [/nasa|aeronautics/i, "nasa.gov"], [/social security/i, "ssa.gov"], [/smithsonian/i, "si.edu"], [/library of congress/i, "loc.gov"],
+  [/postal/i, "usps.com"], [/environmental protection/i, "epa.gov"], [/general services/i, "gsa.gov"], [/small business/i, "sba.gov"],
+];
+const agencySite = (...names: unknown[]) => { const n = names.map((x) => String(x || "")).join(" "); return AGENCY.find(([re]) => re.test(n))?.[1] || ""; };
+
 function fromJSearch(d: any, key: string): Row[] {
   const list = Array.isArray(d?.data) ? d.data : Array.isArray(d?.data?.jobs) ? d.data.jobs : Array.isArray(d?.jobs) ? d.jobs : [];
-  // deno-lint-ignore no-explicit-any
   return list.map((j: any): Row => ({
     source: "jsearch", source_id: text(j.job_id, 300), title: text(j.job_title, 200), company: text(j.employer_name, 200),
     location: text([j.job_city, j.job_state].filter(Boolean).join(", ") || j.job_location, 200), remote: j.job_is_remote === true,
     job_type: text(TYPES[String(j.job_employment_type || (j.job_employment_types || [])[0] || "").toUpperCase().replace(/[^A-Z]/g, "")] || "", 60),
     salary: pay(j.job_min_salary, j.job_max_salary, j.job_salary_period), description: text(j.job_description, 8000),
     apply_url: https(j.job_apply_link), publisher: text(j.job_publisher, 80), search_key: key, posted_at: day(j.job_posted_at_datetime_utc), fetched_at: new Date().toISOString(),
+    logo_url: logo(j.employer_logo), company_site: domain(j.employer_website),
   }));
 }
-// deno-lint-ignore no-explicit-any
 function fromUsaJobs(d: any, key: string): Row[] {
   const list = Array.isArray(d?.SearchResult?.SearchResultItems) ? d.SearchResult.SearchResultItems : [];
-  // deno-lint-ignore no-explicit-any
   return list.map((it: any): Row => {
     const o = it?.MatchedObjectDescriptor || {}, p = (o.PositionRemuneration || [])[0] || {}, det = o.UserArea?.Details || {};
     return { source: "usajobs", source_id: text(o.PositionID || it.MatchedObjectId, 300), title: text(o.PositionTitle, 200), company: text(o.OrganizationName || o.DepartmentName, 200),
       location: text(o.PositionLocationDisplay, 200), remote: false, job_type: text(((o.PositionSchedule || [])[0] || {}).Name, 60),
       salary: pay(p.MinimumRange, p.MaximumRange, p.Description || p.RateIntervalCode), description: text([det.JobSummary, o.QualificationSummary].filter(Boolean).join("\n\n"), 8000),
-      apply_url: https(o.PositionURI || (o.ApplyURI || [])[0]), publisher: "USAJOBS", search_key: key, posted_at: day(o.PublicationStartDate), fetched_at: new Date().toISOString() };
+      apply_url: https(o.PositionURI || (o.ApplyURI || [])[0]), publisher: "USAJOBS", search_key: key, posted_at: day(o.PublicationStartDate), fetched_at: new Date().toISOString(),
+      logo_url: "", company_site: agencySite(o.DepartmentName, o.OrganizationName) };
   });
 }
 
@@ -107,7 +107,6 @@ export async function handle(req: Request) {
     const plans: { key: string; src: "jsearch" | "usajobs"; url: string }[] = [];
     if (hasJ) {
       const q = (t: string) => `https://api.openwebninja.com/jsearch/search-v2?query=${encodeURIComponent(`${t} jobs in ${city}`)}&employment_types=${types}&date_posted=month`;
-      // up to 2 topics from what they're into, a different pair each day, then the general search for their kind of job
       const topics = await topicsFor([...(prof.careers || []), ...(prof.interests || [])].map(String).filter((x) => x.trim()).slice(0, 30));
       const today = Math.floor(Date.now() / 864e5), picked = [...new Set([0, 1].map((i) => topics[(today + i) % (topics.length || 1)]).filter(Boolean))];
       for (const t of picked) plans.push({ key: `${where}|${t}|${kind}`, src: "jsearch", url: q(`${t} ${kind}`) });
@@ -116,22 +115,21 @@ export async function handle(req: Request) {
     if (hasU) plans.push({ key: `${where}|usajobs`, src: "usajobs", url: `https://data.usajobs.gov/api/Search?LocationName=${encodeURIComponent(city)}&Radius=50&HiringPath=${encodeURIComponent("student;graduates;public")}&DatePosted=30&ResultsPerPage=25` });
 
     const dayAgo = new Date(Date.now() - 864e5).toISOString(), monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
-    const recent = (await db(`job_searches?select=key&fetched_at=gte.${dayAgo}&key=in.(${plans.map((p) => `"${p.key.replace(/"/g, "")}"`).join(",")})`)) as { key: string }[];
+    const recent = (await db(`job_searches?select=key&fetched_at=gte.${dayAgo}&key=in.(${encodeURIComponent(plans.map((p) => `"${p.key.replace(/["\\]/g, "")}"`).join(","))})`)) as { key: string }[];
     const todo = plans.filter((p) => !recent.some((r) => r.key === p.key));
     let fetched = 0, jsearchNow = 0; const skipped: string[] = [];
-    // one student can only start a few new searches a day, so nobody can drain the quota by changing their city over and over
     let mine = todo.length ? await count(`job_searches?select=key&requested_by=eq.${u.id}&fetched_at=gte.${dayAgo}`) : 0;
     for (const p of todo) {
       if (mine >= 4) { skipped.push("your daily limit"); break; }
       if (p.src === "jsearch") {
-        if (jsearchNow >= 2) continue; // the shared quota is small: 2 new JSearch requests per visit at most
+        if (jsearchNow >= 2) continue;
         const [d, m] = await Promise.all([count(`job_api_calls?select=id&source=eq.jsearch&at=gte.${dayAgo}`), count(`job_api_calls?select=id&source=eq.jsearch&at=gte.${monthAgo}`)]);
         if (d >= (+env("JSEARCH_DAILY") || 6) || m >= (+env("JSEARCH_MONTHLY") || 190)) { skipped.push("quota"); continue; }
       }
-      // count the call and mark the search BEFORE fetching, so a slow or failed request can't be repeated in a loop
       await db("job_api_calls", "POST", { source: p.src });
+      if (p.src === "jsearch") jsearchNow++;
       await db("job_searches?on_conflict=key", "POST", { key: p.key, fetched_at: new Date().toISOString(), results: 0, requested_by: u.id }, "resolution=merge-duplicates,return=minimal");
-      mine++; if (p.src === "jsearch") jsearchNow++;
+      mine++;
       const r = await fetch(p.url, { headers: p.src === "jsearch" ? { "x-api-key": env("JSEARCH_API_KEY") } : { Host: "data.usajobs.gov", "User-Agent": env("USAJOBS_EMAIL"), "Authorization-Key": env("USAJOBS_API_KEY") } }).catch(() => null);
       if (!r || !r.ok) { console.error("jobs-refresh:", p.src, r ? r.status : "network"); skipped.push(p.src + " unavailable"); continue; }
       const data = await r.json().catch(() => null);
@@ -141,7 +139,7 @@ export async function handle(req: Request) {
       await db(`job_searches?key=eq.${encodeURIComponent(p.key)}`, "PATCH", { results: rows.length });
       fetched += rows.length;
     }
-    if (fetched) await db(`job_listings?fetched_at=lt.${new Date(Date.now() - 45 * 864e5).toISOString()}`, "DELETE").catch(() => {}); // tidy old listings now and then
+    if (fetched) await db(`job_listings?fetched_at=lt.${new Date(Date.now() - 45 * 864e5).toISOString()}`, "DELETE").catch(() => {});
     return json({ connected: true, fetched, skipped });
   } catch (e) {
     console.error("jobs-refresh:", (e as Error).message);

@@ -1,14 +1,6 @@
--- JobGoblin: the usage limits are now checked and recorded by the database in one step.
--- Before, the server read a student's usage and then added a row. A student could add rows of their own
--- (even dated in the future) to hide their real usage, or send many requests at once to slip past the count.
--- Now students can't add usage rows at all. Only use_credit() can, and it takes a per-student lock first.
-
 revoke insert, update, delete on table public.ai_usage from anon, authenticated;
 drop policy if exists "add own usage" on public.ai_usage;
 
--- Limits per rolling 5-hour window, plus a daily fair-use cap. Change the numbers here and run this file again.
---   free: 25 messages / 5h (5 of them Gold), 60 a day       plus: 20 Gold / 5h, 1000 a day       pro: 60 Gold / 5h, 1000 a day
---   everyone: 40 memory updates an hour, 20 files an hour
 create or replace function public.use_credit(k text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -20,7 +12,6 @@ declare
 begin
   if uid is null then raise exception 'Log in first' using errcode = '42501'; end if;
   if k is null or k not in ('tin', 'iron', 'gold', 'memory', 'file') then raise exception 'Unknown kind' using errcode = '22023'; end if;
-  -- one request at a time per student, so two requests can't both see "4 used" and both pass
   perform pg_advisory_xact_lock(hashtextextended('jg-credit:' || uid::text, 0));
 
   select pl.plan, pl.trial_plan, pl.trial_ends_at into p from public.plans pl where pl.user_id = uid;
@@ -55,7 +46,6 @@ end $$;
 revoke all on function public.use_credit(text) from public, anon;
 grant execute on function public.use_credit(text) to authenticated;
 
--- Size limits on what students can store directly (the app already keeps these far smaller).
 alter table public.messages drop constraint if exists messages_content_size;
 alter table public.messages add constraint messages_content_size check (char_length(content) <= 200000);
 alter table public.conversations drop constraint if exists conversations_title_size;

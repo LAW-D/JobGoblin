@@ -1,7 +1,3 @@
--- JobGoblin: dashboard, resume and cover letter builder, setup wizard, and the owner's free-trial switch.
--- Run this once in Supabase: SQL Editor → New query → paste everything → Run. Running it again is safe.
-
--- 1. Each student's profile: answers from the setup wizard, skills, and things to work on.
 create table if not exists public.profiles (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   stage text check (stage in ('high_school', 'college', 'graduated', 'other')),
@@ -18,7 +14,6 @@ create table if not exists public.profiles (
     and pg_column_size(goals) < 3000 and pg_column_size(skills) < 12000 and pg_column_size(todos) < 30000)
 );
 
--- 2. Jobs the student is going after, from "saved" to "offer".
 create table if not exists public.jobs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -35,7 +30,6 @@ create table if not exists public.jobs (
 );
 create index if not exists jobs_user_updated on public.jobs (user_id, updated_at desc);
 
--- 3. Resumes and cover letters. The current copy lives in documents; every saved version in document_versions.
 create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -60,7 +54,6 @@ create table if not exists public.document_versions (
 create index if not exists document_versions_doc on public.document_versions (document_id, id desc);
 create index if not exists document_versions_user on public.document_versions (user_id);
 
--- Keep the newest 50 versions of each document so history can't grow forever.
 create or replace function public.prune_document_versions() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
@@ -75,7 +68,6 @@ drop trigger if exists prune_versions on public.document_versions;
 create trigger prune_versions after insert on public.document_versions
   for each row execute function public.prune_document_versions();
 
--- 4. Owner settings: the free-trial switch. Students can't read or change this; only the server can.
 create table if not exists public.app_settings (
   id int primary key default 1 check (id = 1),
   trial_days int not null default 0 check (trial_days between 0 and 30),
@@ -85,15 +77,12 @@ create table if not exists public.app_settings (
 );
 insert into public.app_settings (id) values (1) on conflict (id) do nothing;
 
--- 5. Free trials sit next to paid plans. Students can read their own row but never change it.
 alter table public.plans add column if not exists trial_plan text check (trial_plan in ('plus', 'pro'));
 alter table public.plans add column if not exists trial_ends_at timestamptz;
 
--- 6. Files the AI reads (attachments, uploaded resumes) get their own small limit, apart from chat messages.
 alter table public.ai_usage drop constraint if exists ai_usage_kind_check;
 alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('tin', 'iron', 'gold', 'memory', 'file'));
 
--- Only signed-in students, and only their own rows.
 alter table public.profiles enable row level security;
 alter table public.jobs enable row level security;
 alter table public.documents enable row level security;
@@ -102,7 +91,7 @@ alter table public.app_settings enable row level security;
 
 revoke all on table public.profiles, public.jobs, public.documents, public.document_versions, public.app_settings from anon, authenticated;
 grant select, insert, update, delete on table public.profiles, public.jobs, public.documents to authenticated;
-grant select, insert, delete on table public.document_versions to authenticated; -- versions can't be edited, only added or removed
+grant select, insert, delete on table public.document_versions to authenticated;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles for all to authenticated

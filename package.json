@@ -1,1 +1,51 @@
-{"type":"module"}
+{
+  "name": "jobgoblin",
+  "version": "2.0.0",
+  "private": true,
+  "description": "JobGoblin: an AI career coach and job-search manager for high school and college students.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "geo": "node scripts/build-geo.mjs",
+    "demo": "node scripts/demo.mjs",
+    "sql": "node scripts/sql-bundle.mjs"
+  },
+  "dependencies": {
+    "@fontsource/gabarito": "^5.3.1",
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "d3-geo": "^3.1.2",
+    "docx": "^9.16.2",
+    "next": "^16.5.1",
+    "pdfmake": "^0.3.16",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "topojson-client": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "^3.1.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.11",
+    "@types/pdfmake": "^0.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "^3.1.5",
+    "all-the-cities": "^3.1.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "typescript": "^6.0.3",
+    "us-atlas": "^3.0.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,11 +1,3 @@
--- JobGoblin: owners and the free-trial switch, run by the database itself (nothing to set in Vercel).
--- Run once in Supabase (SQL Editor → New query → paste → Run). Running it again is safe.
---
--- Turn the free trial on or off from the backend: Table Editor → app_settings → tick or untick "trial_on".
--- Owners can also flip it from the Owner tools card on their JobGoblin dashboard.
-
--- 1. Owners: accounts that can see owner tools and try payments in Stripe test mode.
---    Add someone: insert into public.app_owners (user_id) select id from auth.users where email = 'them@example.com';
 create table if not exists public.app_owners (
   user_id uuid primary key references auth.users on delete cascade,
   added_at timestamptz not null default now()
@@ -13,7 +5,6 @@ create table if not exists public.app_owners (
 alter table public.app_owners enable row level security;
 revoke all on table public.app_owners from anon, authenticated;
 
--- 2. A plain on/off switch for the trial. Switching it on starts the clock: only accounts made after that get a trial.
 alter table public.app_settings add column if not exists trial_on boolean not null default false;
 update public.app_settings set trial_days = 7 where trial_days < 1;
 alter table public.app_settings alter column trial_days set default 7;
@@ -34,21 +25,16 @@ drop trigger if exists trial_clock on public.app_settings;
 create trigger trial_clock before update on public.app_settings
   for each row execute function public.app_settings_trial_clock();
 
--- 3. A new student claims their trial. Runs with the database's own rights, so it checks everything itself:
---    trial switched on, account made after it was switched on, no paid plan, and no trial before.
 create or replace function public.claim_trial() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := auth.uid();
   s public.app_settings%rowtype;
-  made timestamptz;
   ends timestamptz;
 begin
   if uid is null then return jsonb_build_object('granted', false); end if;
   select * into s from public.app_settings where id = 1;
-  if not found or not s.trial_on or s.trial_since is null then return jsonb_build_object('granted', false); end if;
-  select created_at into made from auth.users where id = uid;
-  if made is null or made < s.trial_since then return jsonb_build_object('granted', false); end if;
+  if not found or not s.trial_on then return jsonb_build_object('granted', false); end if;
   if exists (select 1 from public.plans p where p.user_id = uid and (p.plan <> 'free' or p.trial_ends_at is not null)) then
     return jsonb_build_object('granted', false);
   end if;
@@ -59,7 +45,19 @@ begin
   return jsonb_build_object('granted', true, 'plan', s.trial_plan, 'days', s.trial_days, 'endsAt', ends);
 end $$;
 
--- 4. Owner tools: read the switch and a few counts, and change the switch. Students get { owner: false }.
+create or replace function public.trial_offer() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); s public.app_settings%rowtype;
+begin
+  if uid is null then return jsonb_build_object('available', false); end if;
+  select * into s from public.app_settings where id = 1;
+  if not found or not s.trial_on
+     or exists (select 1 from public.plans p where p.user_id = uid and (p.plan <> 'free' or p.trial_ends_at is not null)) then
+    return jsonb_build_object('available', false);
+  end if;
+  return jsonb_build_object('available', true, 'plan', s.trial_plan, 'days', s.trial_days);
+end $$;
+
 create or replace function public.owner_settings() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare s public.app_settings%rowtype;
@@ -88,10 +86,9 @@ begin
   return public.owner_settings();
 end $$;
 
--- Only signed-in students can call these (each one checks who is asking).
-revoke all on function public.claim_trial() from public, anon;
+revoke all on function public.claim_trial(), public.trial_offer() from public, anon;
 revoke all on function public.owner_settings() from public, anon;
 revoke all on function public.set_trial(boolean, integer, text) from public, anon;
-grant execute on function public.claim_trial() to authenticated;
+grant execute on function public.claim_trial(), public.trial_offer() to authenticated;
 grant execute on function public.owner_settings() to authenticated;
 grant execute on function public.set_trial(boolean, integer, text) to authenticated;

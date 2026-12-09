@@ -1,17 +1,8 @@
-// Tells the owner, by email and text, that something is waiting for their approval:
-// a person who opened an invite link, or an admin asking to change the free trial.
-// The message only says who is asking and links to JobGoblin. Approving still happens on the site, with the authenticator code.
-// Secrets (Supabase → Edge Functions → Secrets):
-//   OWNER_EMAIL, RESEND_API_KEY                       email through Resend (optional NOTIFY_FROM, e.g. "JobGoblin <alerts@jobgoblin.org>")
-//   OWNER_PHONE, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM     texts through Twilio
-// Any logged-in person can call this, but it only ever messages the owner, and only about rows that are
-// really waiting in the database and haven't been announced yet, so calling it again sends nothing.
-
 const SITE = "https://www.jobgoblin.org";
 const env = (k: string) => Deno.env.get(k) || "";
 
 function adminKey() {
-  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch { /* fall back */ }
+  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch {}
   return env("SUPABASE_SERVICE_ROLE_KEY");
 }
 function headers() {
@@ -41,7 +32,7 @@ async function sendEmail(subject: string, lines: string[]) {
   if (!env("RESEND_API_KEY") || !env("OWNER_EMAIL")) return false;
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env("NOTIFY_FROM") || "JobGoblin <onboarding@resend.dev>", to: [env("OWNER_EMAIL")], subject, text: lines.join("\n") + `\n\nApprove or deny: ${SITE}/#/owner\n\nNothing changes until you approve it with your authenticator code.` }),
+    body: JSON.stringify({ from: env("NOTIFY_FROM") || "JobGoblin <onboarding@resend.dev>", to: [env("OWNER_EMAIL")], subject, text: lines.join("\n") + `\n\nApprove or deny: ${SITE}/app/profile#owner\n\nNothing changes until you approve it with your authenticator code.` }),
   }).catch(() => null);
   if (!r || !r.ok) console.error("notify-owner: email failed", r ? r.status : "network");
   return !!r && r.ok;
@@ -51,7 +42,7 @@ async function sendText(lines: string[]) {
   if (!sid || !tok || !env("TWILIO_FROM") || !env("OWNER_PHONE")) return false;
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
     method: "POST", headers: { Authorization: "Basic " + btoa(`${sid}:${tok}`), "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ From: env("TWILIO_FROM"), To: env("OWNER_PHONE"), Body: ("JobGoblin: " + lines.join(" ") + ` Approve or deny at ${SITE}/#/owner`).slice(0, 480) }),
+    body: new URLSearchParams({ From: env("TWILIO_FROM"), To: env("OWNER_PHONE"), Body: ("JobGoblin: " + lines.join(" ") + ` Approve or deny at ${SITE}/app/profile#owner`).slice(0, 480) }),
   }).catch(() => null);
   if (!r || !r.ok) console.error("notify-owner: text failed", r ? r.status : "network");
   return !!r && r.ok;
@@ -62,7 +53,7 @@ export async function handle(req: Request) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return new Response("Use POST", { status: 405, headers: CORS });
   try {
-    const since = new Date(Date.now() - 864e5).toISOString(); // only things from the last day
+    const since = new Date(Date.now() - 864e5).toISOString();
     const [people, asks] = await Promise.all([
       db(`app_admins?select=user_id&status=eq.pending&notified_at=is.null&requested_at=gte.${since}&limit=10`),
       db(`trial_requests?select=id,requested_by,turn_on,days,plan_name&status=eq.pending&notified_at=is.null&created_at=gte.${since}&limit=10`),
@@ -73,7 +64,7 @@ export async function handle(req: Request) {
     for (const a of asks) lines.push(`${plain(await emailOf(a.requested_by))} wants to turn the free trial ${a.turn_on ? `ON (${a.days} days of ${a.plan_name === "plus" ? "Plus" : "Pro"})` : "OFF"}.`);
     const subject = asks.length ? "JobGoblin: a free trial change needs your approval" : "JobGoblin: someone wants to be an admin";
     const [mail, text] = await Promise.all([sendEmail(subject, lines), sendText(lines)]);
-    if (mail || text) { // only mark them announced once a message really went out
+    if (mail || text) {
       const at = { notified_at: new Date().toISOString() };
       if (people.length) await db(`app_admins?user_id=in.(${people.map((p) => p.user_id).join(",")})`, "PATCH", at);
       if (asks.length) await db(`trial_requests?id=in.(${asks.map((a) => a.id).join(",")})`, "PATCH", at);

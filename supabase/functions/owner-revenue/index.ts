@@ -1,10 +1,6 @@
-// Shows the site owner what JobGoblin is earning, read straight from Stripe. Owners only: admins and students get nothing.
-// Secret (Supabase → Edge Functions → Secrets): STRIPE_REVENUE_KEY, a Stripe "restricted key" that can only READ
-// Subscriptions and Balance transactions. It can't move money or change anything.
-
 const env = (k: string) => Deno.env.get(k) || "";
 function adminKey() {
-  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch { /* fall back */ }
+  try { const k = JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k as string; } catch {}
   return env("SUPABASE_SERVICE_ROLE_KEY");
 }
 const SITES = ["https://www.jobgoblin.org", "https://jobgoblin.org"];
@@ -28,9 +24,7 @@ async function ownerId(req: Request) {
   return rows.length ? (u.id as string) : null;
 }
 
-// deno-lint-ignore no-explicit-any
 async function stripeList(path: string, key: string, pages = 5): Promise<any[]> {
-  // deno-lint-ignore no-explicit-any
   const out: any[] = []; let after = "";
   for (let i = 0; i < pages; i++) {
     const r = await fetch(`https://api.stripe.com/v1/${path}${path.includes("?") ? "&" : "?"}limit=100${after ? `&starting_after=${after}` : ""}`, { headers: { Authorization: `Bearer ${key}` } });

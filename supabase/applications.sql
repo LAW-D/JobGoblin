@@ -1,8 +1,3 @@
--- JobGoblin: applications that JobGoblin prepares for a saved job (tailored resume, cover letter, answers).
---   Plus: the student asks for one ("semi-automatic").   Pro: autopilot also picks matching jobs and prepares them.
--- The plan check and daily caps live in start_application(), which is the only way to create a row.
--- The student always presses the final submit on the employer's site themselves.
-
 alter table public.profiles add column if not exists autopilot boolean not null default false;
 
 create table if not exists public.applications (
@@ -25,7 +20,7 @@ create index if not exists applications_resume on public.applications (resume_do
 create index if not exists applications_letter on public.applications (letter_doc);
 alter table public.applications enable row level security;
 revoke all on table public.applications from anon, authenticated;
-grant select, update, delete on table public.applications to authenticated; -- no insert: rows start in start_application()
+grant select, update, delete on table public.applications to authenticated;
 drop policy if exists "own applications read" on public.applications;
 drop policy if exists "own applications update" on public.applications;
 drop policy if exists "own applications delete" on public.applications;
@@ -33,8 +28,6 @@ create policy "own applications read" on public.applications for select to authe
 create policy "own applications update" on public.applications for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 create policy "own applications delete" on public.applications for delete to authenticated using ((select auth.uid()) = user_id);
 
--- Start (or restart) preparing an application. Checks the plan and the daily caps under a per-student lock.
---   Plus: 10 a day.   Pro (and Pro trials): 25 a day, of which autopilot may start 3.
 create or replace function public.start_application(job uuid, by_autopilot boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); p record; plan text := 'free'; a public.applications%rowtype; cap int; n int;

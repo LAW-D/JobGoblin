@@ -1,7 +1,3 @@
--- JobGoblin: saved chats + memory.
--- Run this once in Supabase: SQL Editor → New query → paste everything → Run.
-
--- 1. Chats (one row per conversation)
 create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -11,7 +7,6 @@ create table if not exists public.conversations (
 );
 create index if not exists conversations_user_updated on public.conversations (user_id, updated_at desc);
 
--- 2. Messages inside each chat
 create table if not exists public.messages (
   id bigint generated always as identity primary key,
   conversation_id uuid not null references public.conversations on delete cascade,
@@ -23,14 +18,12 @@ create table if not exists public.messages (
 create index if not exists messages_conversation_created on public.messages (conversation_id, created_at);
 create index if not exists messages_user on public.messages (user_id);
 
--- 3. Memory (short notes JobGoblin keeps about each student)
 create table if not exists public.memories (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   notes text not null default '',
   updated_at timestamptz not null default now()
 );
 
--- Only signed-in users, and only their own rows.
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 alter table public.memories enable row level security;

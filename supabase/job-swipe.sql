@@ -1,10 +1,3 @@
--- JobGoblin: swipe through real job listings.
---   job_listings   the shared pool, filled by the "jobs-refresh" function from job-listing services (never by students)
---   job_searches   which searches were already run recently, so the free quota of those services isn't wasted
---   job_api_calls  a count of calls per service, for the daily and monthly caps
---   job_swipes     each student's own skip / save on a listing
--- Students can't read or write these tables directly. They get listings through job_feed() and answer with swipe_job().
-
 alter table public.profiles add column if not exists location text not null default '';
 alter table public.profiles drop constraint if exists profiles_location_size;
 alter table public.profiles add constraint profiles_location_size check (char_length(location) <= 120);
@@ -55,14 +48,11 @@ alter table public.job_api_calls enable row level security;
 alter table public.job_swipes enable row level security;
 revoke all on table public.job_listings, public.job_searches, public.job_api_calls, public.job_swipes from anon, authenticated;
 
--- A listing belongs to a search like "miami, fl|cashier". This normalizes the place part the same way everywhere.
 create or replace function public.jg_place(loc text) returns text
 language sql immutable set search_path = '' as $$
   select btrim(regexp_replace(regexp_replace(lower(coalesce(loc, '')), '[^a-z0-9, ]+', ' ', 'g'), '\s+', ' ', 'g'));
 $$;
 
--- The next listings for this student: near the place they chose, not swiped yet, newest and best-matching first.
--- Matching looks for the student's interests, careers and skills in the title (strong) and description (weak).
 create or replace function public.job_feed(lim integer default 20) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); p public.profiles%rowtype; place text; terms text[];
@@ -87,7 +77,6 @@ begin
     ) x), '[]'::jsonb));
 end $$;
 
--- Record a swipe. Saving (liked) also adds the job to the student's own tracked jobs, once.
 create or replace function public.swipe_job(listing uuid, liked boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); l public.job_listings%rowtype; fresh boolean; jid uuid;

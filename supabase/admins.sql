@@ -1,10 +1,3 @@
--- JobGoblin: admins the owner invites, and trial changes that need the owner's approval.
---   1. The owner makes an invite link. Whoever opens it (logged in) asks to become an admin.
---   2. The owner approves or denies that person (with an authenticator code).
---   3. An approved admin can ASK to turn the free trial on or off. Nothing changes until the owner approves
---      that request too (again with an authenticator code).
--- Students can't read or write any of these tables directly; everything goes through the functions below.
-
 create table if not exists public.app_admins (
   user_id uuid primary key references auth.users on delete cascade,
   status text not null default 'pending' check (status in ('pending', 'approved', 'denied')),
@@ -14,7 +7,7 @@ create table if not exists public.app_admins (
 );
 create table if not exists public.admin_invites (
   id uuid primary key default gen_random_uuid(),
-  token_hash text not null unique,           -- only a fingerprint of the link is stored, never the link itself
+  token_hash text not null unique,
   created_by uuid not null references auth.users on delete cascade,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '7 days',
@@ -46,7 +39,6 @@ language sql stable security definer set search_path = '' as $$
   select auth.uid() is not null and exists (select 1 from public.app_owners o where o.user_id = auth.uid());
 $$;
 
--- Owner: make a one-time invite link (good for 7 days). Returns the secret part of the link once.
 create or replace function public.create_admin_invite() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare tok text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
@@ -59,7 +51,6 @@ begin
   return jsonb_build_object('token', tok, 'expiresAt', now() + interval '7 days');
 end $$;
 
--- Anyone logged in with a valid invite link: ask to become an admin. The owner still has to approve.
 create or replace function public.accept_admin_invite(token text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); inv public.admin_invites%rowtype; cur text;
@@ -77,7 +68,6 @@ begin
   return jsonb_build_object('status', 'pending');
 end $$;
 
--- What the logged-in person sees about their own admin role (and, if approved, the trial switch).
 create or replace function public.admin_status() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); st text; s public.app_settings%rowtype; r public.trial_requests%rowtype;
@@ -92,7 +82,6 @@ begin
     'request', case when r.id is null then null else jsonb_build_object('status', r.status, 'turnOn', r.turn_on, 'days', r.days, 'plan', r.plan_name, 'at', r.created_at) end);
 end $$;
 
--- Approved admin: ask the owner to turn the trial on or off. Changes nothing by itself.
 create or replace function public.request_trial_change(turn_on boolean, days integer default 7, plan_name text default 'pro') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();
@@ -111,7 +100,6 @@ begin
   return public.admin_status();
 end $$;
 
--- Owner: everything waiting for a decision, plus the current admins.
 create or replace function public.owner_pending() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -123,7 +111,6 @@ begin
       from public.trial_requests t join auth.users u on u.id = t.requested_by where t.status = 'pending'), '[]'::jsonb));
 end $$;
 
--- Owner (with a fresh authenticator code): approve or deny a person. Deny also removes an existing admin.
 create or replace function public.decide_admin(target uuid, approve boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -137,7 +124,6 @@ begin
   return public.owner_pending();
 end $$;
 
--- Owner (with a fresh authenticator code): approve or deny one trial request. Approving applies it.
 create or replace function public.decide_trial_request(request uuid, approve boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r public.trial_requests%rowtype;
@@ -147,7 +133,6 @@ begin
   select * into r from public.trial_requests t where t.id = request and t.status = 'pending' for update;
   if not found then raise exception 'That request was already answered or cancelled' using errcode = '22023'; end if;
   if coalesce(approve, false) then
-    -- the person must still be an approved admin at the moment of approval
     if not exists (select 1 from public.app_admins a where a.user_id = r.requested_by and a.status = 'approved') then
       update public.trial_requests t set status = 'cancelled', decided_at = now() where t.id = r.id;
       raise exception 'That person is no longer an admin' using errcode = '22023';

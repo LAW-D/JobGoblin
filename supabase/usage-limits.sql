@@ -1,6 +1,3 @@
--- JobGoblin: per-student AI limits (protects your API credits from abuse).
--- One row per AI request. Students can add and read their own rows but can never edit or delete them,
--- so nobody can reset their own limit.
 create table if not exists public.ai_usage (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -21,8 +18,6 @@ drop policy if exists "add own usage" on public.ai_usage;
 create policy "add own usage" on public.ai_usage for insert to authenticated
   with check ((select auth.uid()) = user_id and created_at > now() - interval '1 minute');
 
--- Which plan each student is on. Students can only READ their own plan.
--- Only the server (via the Stripe webhook, using the secret key) can change it, so nobody can give themselves a paid plan.
 create table if not exists public.plans (
   user_id uuid primary key references auth.users on delete cascade,
   plan text not null default 'free' check (plan in ('free', 'plus', 'pro')),
