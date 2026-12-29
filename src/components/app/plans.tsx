@@ -6,20 +6,19 @@ import { PLAN_FEATURES } from "@/lib/plans";
 import { useApp } from "./AppContext";
 
 export function usePayments() {
-  const { config, me, owner, plan } = useApp();
+  const { config, me, plan } = useApp();
   const paidPlan = plan.trial ? "free" : plan.plan;
-  const testing = !(config.plans.plus.link || config.plans.pro.link) && !!owner;
-  const link = (id: "plus" | "pro") => config.plans[id].link || (testing ? config.test[id] : null);
   const payUrl = (id: "plus" | "pro") => {
-    const l = link(id);
+    const l = config.plans[id].link;
     if (!l) return null;
     const u = new URL(l);
     u.searchParams.set("client_reference_id", `${id}_${me.id}`);
-    if (me.email) u.searchParams.set("prefilled_email", me.email);
+    // Locked, because Manage plan and Stripe's one-plan limit both look people up by this email.
+    if (me.email) u.searchParams.set("locked_prefilled_email", me.email);
     return u.toString();
   };
   const manageUrl = () => {
-    const l = config.manageLink || (testing ? config.test.portal : null);
+    const l = config.manageLink;
     if (!l) return null;
     const u = new URL(l);
     if (me.email) u.searchParams.set("prefilled_email", me.email);
@@ -27,12 +26,12 @@ export function usePayments() {
   };
   const planLink = (id: "plus" | "pro") => (paidPlan === "free" ? payUrl(id) : manageUrl());
   const offers = (only?: ("plus" | "pro")[]) => (["plus", "pro"] as const).filter((id) => id !== paidPlan && (!only || only.includes(id)) && planLink(id));
-  return { paidPlan, testing, planLink, manageUrl, offers };
+  return { paidPlan, planLink, manageUrl, offers };
 }
 
 function PlanCards({ only }: { only?: ("plus" | "pro")[] }) {
   const { config } = useApp();
-  const { paidPlan, testing, planLink, offers } = usePayments();
+  const { paidPlan, planLink, offers } = usePayments();
   const list = offers(only);
   if (!list.length) return null;
   return (
@@ -50,8 +49,7 @@ function PlanCards({ only }: { only?: ("plus" | "pro")[] }) {
           );
         })}
       </div>
-      <p className="refill">Unlimited means fair use: up to 1,000 messages a day and 300 job cards an hour.</p>
-      {testing && <p className="testnote"><b>Test mode.</b> Only site owners see this until Stripe takes real payments. Pay with card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
+      <p className="refill">Unlimited means fair use: up to 1,000 messages a day and 300 job cards an hour. Job cards depend on what&apos;s open near you.</p>
     </>
   );
 }
@@ -86,7 +84,7 @@ function TrialOffer() {
 
 export function PlanCompare() {
   const { config } = useApp();
-  const { paidPlan, testing, planLink } = usePayments();
+  const { paidPlan, planLink } = usePayments();
   const rows: ["free" | "plus" | "pro", string, string][] = [["free", "Free", "$0"], ["plus", "Plus", config.plans.plus.price], ["pro", "Pro", config.plans.pro.price]];
   return (
     <>
@@ -106,8 +104,7 @@ export function PlanCompare() {
           );
         })}
       </div>
-      <p className="refill">New job cards and messages arrive 24 hours after your first one of the day. Unlimited means fair use.</p>
-      {testing && <p className="testnote"><b>Test mode.</b> Only site owners see this until Stripe takes real payments. Pay with card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
+      <p className="refill">New job cards and messages arrive 24 hours after your first one of the day. Job cards depend on what&apos;s open near you. Unlimited means fair use.</p>
     </>
   );
 }

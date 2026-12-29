@@ -94,7 +94,7 @@ export function AppProvider({ initial, children }: { initial: Initial; children:
     if (error) { toast(["PGRST204", "42703"].includes(error.code) ? "That needs a quick database update. Ask the site owner to run supabase/all-in-one.sql." : "Couldn't save that. Try again."); return false; }
     setProfile(data as Profile); return true;
   }, [sb, initial.me.id, toast]);
-  const loadPlan = useCallback(async () => { const { data } = await sb.from("plans").select("*").maybeSingle(); setPlanRow(data); }, [sb]);
+  const loadPlan = useCallback(async () => { const { data, error } = await sb.from("plans").select("*").maybeSingle(); if (!error) setPlanRow(data); }, [sb]);
   const loadChats = useCallback(async () => {
     const list = await listChats(sb);
     if (list) setChats(list);

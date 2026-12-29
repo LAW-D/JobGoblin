@@ -32,7 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const url = new URL(location.href);
     if (!url.searchParams.has("upgraded")) return;
     url.searchParams.delete("upgraded"); history.replaceState(null, "", url);
-    let n = 0; const t = setInterval(() => { n++; loadPlan(); if (n > 10) clearInterval(t); }, 3000);
+    let n = 0; const t = setInterval(() => { n++; loadPlan(); if (n > 40) clearInterval(t); }, 3000);
     return () => clearInterval(t);
   }, [loadPlan]);
   useEffect(() => { const f = () => { if (!document.hidden) loadPlan(); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, [loadPlan]);

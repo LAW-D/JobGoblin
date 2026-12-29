@@ -18,7 +18,8 @@ const FAQ: [string, string][] = [
   ["Where do the jobs come from?", "Real listings near you from Google for Jobs and USAJOBS, refreshed daily. You can also add a job you found anywhere else."],
   ["Is JobGoblin free?", `Yes. Every day you get ${LIMITS.free.cards} job cards and ${LIMITS.free.messages} messages with Gobby, and tracking matches and the resume builder are always free. Plus and Pro add more cards, unlimited everyday messages and applications Gobby gets ready for you.`],
   ["Does Gobby apply for me?", "No. Gobby gets each application ready, but you always review it and submit it yourself. Gobby never invents jobs, dates or skills on your resume."],
-  ["Who can see my information?", "Only you. Row-level security keeps every account's jobs, files and chats private, and you can download or delete everything at any time."],
+  ["Who can see my information?", "Only you. Row-level security keeps every account's jobs, files and chats private, and you can download or delete everything."],
+  ["Can I cancel or get a refund?", "Yes. Cancel any time from Profile, then Manage plan. You keep your plan until the month you paid for ends, and you won't be charged again. If something went wrong with a payment, write to the email on your invoice (you'll find it in Manage plan) within 14 days and we'll refund it. Under 18? Check with a parent or guardian before you subscribe."],
 ];
 
 export default function Home() {
@@ -96,10 +97,10 @@ export default function Home() {
           <p className="sec-lead">Job listings and Gobby cost money to run, so free accounts get a daily amount of each. Tracking matches and building your resume are always free.</p>
           <ul className="price-grid">
             <li><h3>Free</h3><p className="price">$0</p><ul>{PLAN_FEATURES.free.map((f) => <li key={f}>{f}</li>)}</ul><Link className="btn" href="/login?mode=signup">Start free</Link></li>
-            <li><h3>Plus</h3><p className="price">{P.plus.price}<span>/month</span></p><ul>{PLAN_FEATURES.plus.map((f) => <li key={f}>{f}</li>)}</ul><Link className="btn" href="/login?mode=signup">Get Plus</Link></li>
-            <li className="best"><span className="tag-best">Most help</span><h3>Pro</h3><p className="price">{P.pro.price}<span>/month</span></p><ul>{PLAN_FEATURES.pro.map((f) => <li key={f}>{f}</li>)}</ul><Link className="btn primary" href="/login?mode=signup">Get Pro</Link></li>
+            <li><h3>Plus</h3><p className="price">{P.plus.price}<span>/month</span></p><ul>{PLAN_FEATURES.plus.map((f) => <li key={f}>{f}</li>)}</ul><Link className="btn" href="/login?mode=signup&next=/app/profile">Get Plus</Link></li>
+            <li className="best"><span className="tag-best">Most help</span><h3>Pro</h3><p className="price">{P.pro.price}<span>/month</span></p><ul>{PLAN_FEATURES.pro.map((f) => <li key={f}>{f}</li>)}</ul><Link className="btn primary" href="/login?mode=signup&next=/app/profile">Get Pro</Link></li>
           </ul>
-          <p className="fine">New job cards and messages arrive 24 hours after your first one of the day. &ldquo;Unlimited&rdquo; means fair use (up to 1,000 messages a day and 300 cards an hour). Payments are handled by Stripe; JobGoblin never sees card numbers.</p>
+          <p className="fine">New job cards and messages arrive 24 hours after your first one of the day. Job cards depend on what&apos;s open near you. &ldquo;Unlimited&rdquo; means fair use (up to 1,000 messages a day and 300 cards an hour). Payments are handled by Stripe; JobGoblin never sees card numbers.</p>
         </div>
       </section>
 

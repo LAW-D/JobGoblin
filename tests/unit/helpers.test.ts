@@ -34,7 +34,7 @@ describe("tidyHistory", () => {
 });
 
 describe("safeNext (no open redirects after login)", () => {
-  it.each([["/app/jobs", "/app/jobs"], ["//evil.com", "/app"], ["https://evil.com", "/app"], ["/\\evil.com", "/app"], [null, "/app"]])("%s → %s", (input, out) => {
+  it.each([["/app/jobs", "/app/jobs"], ["//evil.com", "/app"], ["https://evil.com", "/app"], ["/\\evil.com", "/app"], ["/\t/evil.com", "/app"], ["/a\\evil.com", "/app"], [null, "/app"]])("%s → %s", (input, out) => {
     expect(safeNext(input)).toBe(out);
   });
 });

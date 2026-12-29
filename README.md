@@ -73,8 +73,7 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase, from Project Settings, API. The anon key is public by design; row-level security protects the data |
 | `ANTHROPIC_API_KEY` | Claude, used only on the server and never sent to the browser |
 | `CLAUDE_LOW`, `CLAUDE_MEDIUM`, `CLAUDE_HIGH` | Optional model overrides for Tin, Iron and Gold |
-| `STRIPE_LINK_PLUS`, `STRIPE_LINK_PRO`, `STRIPE_PORTAL_LINK` | Stripe payment links. Leave empty until live payments are ready |
-| `PRICE_PLUS`, `PRICE_PRO` | The prices shown on the plan cards |
+| `PRICE_PLUS`, `PRICE_PRO` | Optional. The prices shown on the plan cards. The Stripe payment links are in `src/lib/plans.ts` |
 | `ALLOWED_ORIGINS` | Extra origins allowed to call the API, comma separated (for example a preview domain) |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | Optional. Sharper company logos from Brandfetch's free Logo API. Without it, logos come from the listings and the companies' own site icons |
 
@@ -118,7 +117,7 @@ Then:
 - **Auth → URL configuration**: set the Site URL to your domain, and add `https://YOUR-DOMAIN/auth/callback` to the redirect URLs.
 - **Auth → Email templates** (recommended, so links work in any browser): use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` for confirmation and `...&type=recovery` for password reset.
 - **Auth → Passwords**: turn on leaked-password protection.
-- **Edge Functions**: deploy `jobs-refresh`, `notify-owner`, `owner-revenue` and `stripe-webhook` (the webhook with "Verify JWT" off). Secrets are listed at the top of each file. For live payments, set `STRIPE_PLAN_LINKS` and `STRIPE_PLAN_PRICES` (for example `plink_abc:plus,plink_def:pro`).
+- **Edge Functions**: deploy `jobs-refresh`, `notify-owner`, `owner-revenue` and `stripe-webhook` (the webhook with "Verify JWT" off). Secrets are listed at the top of each file. Set `STRIPE_WEBHOOK_SECRET` (live) and `STRIPE_WEBHOOK_SECRET_TEST` (sandbox) for `stripe-webhook`. If you make new payment links or prices, add their IDs with `STRIPE_PLAN_LINKS` and `STRIPE_PLAN_PRICES` (for example `plink_abc:plus,plink_def:pro`).
 - Make yourself the owner: `insert into public.app_owners (user_id) select id from auth.users where email = 'you@example.com';`
 
 ## Upgrading the live site from the first version
@@ -137,7 +136,7 @@ Import the repository, set the variables from `.env.example`, and deploy. `verce
 
 - run `supabase/all-in-one.sql` once;
 - deploy the four Edge Functions with their secrets;
-- set `NEXT_PUBLIC_SITE_URL` to your domain and the Stripe payment links (until they're set, plan cards say "Coming soon");
+- set `NEXT_PUBLIC_SITE_URL` to your domain;
 - optionally set `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` for sharper company logos.
 
  Older deployments that set `SUPABASE_URL` and `SUPABASE_ANON_KEY` keep working. In Stripe, set each payment link's success URL to `https://YOUR-DOMAIN/app?upgraded=1`.

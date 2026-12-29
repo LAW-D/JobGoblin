@@ -9,8 +9,8 @@ export const LIMITS = {
 
 export const PLAN_FEATURES: Record<PlanId, string[]> = {
   free: [`${LIMITS.free.cards} job cards a day`, `${LIMITS.free.messages} messages a day with Gobby`, "Track every match, from Saved to Offer", "Resume and cover letter builder"],
-  plus: [`${LIMITS.plus.cards} job cards a day`, "Unlimited messages with Gobby", `Gobby gets ${LIMITS.plus.apps} applications a day ready`, "Cancel any time"],
-  pro: ["Unlimited job cards", "Everything in Plus, with 3× more of Gobby's smartest answers", `${LIMITS.pro.apps} applications a day, plus Autopilot`, "Cancel any time"],
+  plus: [`Up to ${LIMITS.plus.cards} job cards a day`, "Unlimited messages with Gobby", `Gobby gets ${LIMITS.plus.apps} applications a day ready`, "Cancel any time"],
+  pro: ["No daily limit on job cards", "Everything in Plus, with 3× more of Gobby's smartest answers", `Gobby gets ${LIMITS.pro.apps} applications a day ready`, "Cancel any time"],
 };
 
 export function effectivePlan(row: Partial<PlanRow> | null | undefined, now = Date.now()): EffectivePlan {
@@ -30,20 +30,12 @@ export function planLine(p: EffectivePlan): string {
   return `${p.plan === "pro" ? "Pro" : "Plus"} trial, ${d} day${d === 1 ? "" : "s"} left`;
 }
 
-const TEST = {
-  plus: "https://buy.stripe.com/test_eVq5kE9Kv8fGd3x0puaR200",
-  pro: "https://buy.stripe.com/test_eVqeVe6yjcvWd3x3BGaR201",
-  portal: "https://billing.stripe.com/p/login/test_eVq5kE9Kv8fGd3x0puaR200",
-};
-const httpsOrNull = (v: string | undefined) => (v && /^https:\/\//.test(v) ? v : null);
-
 export function publicConfig(): PublicConfig {
   return {
     plans: {
-      plus: { link: httpsOrNull(process.env.STRIPE_LINK_PLUS), price: process.env.PRICE_PLUS || "$4.99", gold5h: 20 },
-      pro: { link: httpsOrNull(process.env.STRIPE_LINK_PRO), price: process.env.PRICE_PRO || "$9.99", gold5h: 60 },
+      plus: { link: "https://buy.stripe.com/00wcN66vbc153VN1N1b3q00", price: process.env.PRICE_PLUS || "$4.99", gold5h: 20 },
+      pro: { link: "https://buy.stripe.com/aFadRa5r7aX177Z1N1b3q01", price: process.env.PRICE_PRO || "$9.99", gold5h: 60 },
     },
-    manageLink: httpsOrNull(process.env.STRIPE_PORTAL_LINK),
-    test: TEST,
+    manageLink: "https://billing.stripe.com/p/login/00wcN66vbc153VN1N1b3q00",
   };
 }

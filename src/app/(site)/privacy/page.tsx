@@ -17,6 +17,7 @@ export default function Privacy() {
           <li><b>What you tell Gobby at setup:</b> what you&apos;re looking for, interests, careers, goals, skills and the city you want to work in.</li>
           <li><b>Your work:</b> saved jobs, resumes, cover letters and their versions, applications and chats.</li>
           <li><b>Gobby&apos;s notes:</b> up to 12 short lines about your goals, which you can read and erase from your account menu.</li>
+          <li><b>Your plan:</b> which plan you&apos;re on and, if you pay for one, Stripe&apos;s ID numbers for your subscription.</li>
           <li><b>Usage counts:</b> how many AI requests you made and when, to apply plan limits fairly.</li>
         </ul>
         <h2>What we never do</h2>
@@ -28,7 +29,7 @@ export default function Privacy() {
         <h2>Who processes it</h2>
         <p>Supabase stores your data. Anthropic&apos;s Claude reads the messages and files you send to Gobby in order to answer, under Anthropic&apos;s commercial terms, which by default don&apos;t use it to train models. Stripe handles payments, so JobGoblin never sees card numbers.</p>
         <h2>Your choices</h2>
-        <p>From the account menu you can download all your data, erase Gobby&apos;s notes, log out of every device, or delete your account and everything in it. See <Link href="/security">Security</Link> for how this is protected.</p>
+        <p>From the account menu you can download all your data, erase Gobby&apos;s notes, log out of every device, or delete your account and everything in it. If you pay for a plan, cancel it first; you can delete your account once the month you paid for ends. Stripe keeps its own records of payments. See <Link href="/security">Security</Link> for how this is protected.</p>
       </div>
     </>
   );

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { safeNext } from "@/lib/auth";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, accountsEnabled } from "@/lib/supabase/env";
 
 function contentSecurityPolicy(nonce: string) {
@@ -61,9 +62,8 @@ export async function proxy(request: NextRequest) {
       to.searchParams.set("next", path + request.nextUrl.search);
       return redirect(to);
     }
-    if (signedIn && path === "/login" && !request.nextUrl.searchParams.has("mode")) {
-      const next = request.nextUrl.searchParams.get("next");
-      return redirect(new URL(next && next.startsWith("/") && !next.startsWith("//") ? next : "/app", request.url));
+    if (signedIn && path === "/login" && [null, "signup"].includes(request.nextUrl.searchParams.get("mode"))) {
+      return redirect(new URL(safeNext(request.nextUrl.searchParams.get("next")), request.url));
     }
   }
   response.headers.set("Content-Security-Policy", csp);

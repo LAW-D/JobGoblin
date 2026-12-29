@@ -23,7 +23,7 @@ export function Dashboard() {
   const W = useWorkspace();
   const [a, setA] = useState<Allowance | null>(null);
   const [now] = useState(() => Date.now());
-  useEffect(() => { sb.rpc("my_allowance").then(({ data, error }) => { if (!error && data) setA(data as Allowance); }); }, [sb]);
+  useEffect(() => { sb.rpc("my_allowance").then(({ data, error }) => { if (!error && data) setA(data as Allowance); }); }, [sb, plan.plan]);
 
   const open = W.jobs.filter((j) => j.status !== "closed");
   const appFor = (j: Job) => W.apps.find((x) => x.job_id === j.id);

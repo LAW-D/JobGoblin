@@ -44,7 +44,7 @@ export default function About() {
           <li><b>Truthful.</b> Gobby never invents experience, dates or skills on a resume.</li>
           <li><b>Student in control.</b> Nothing is ever sent to an employer without the student pressing submit.</li>
           <li><b>Safe.</b> Gobby warns about job scams, <Cite id="ftc-jobs" /> keeps its language clean, and never asks for passwords or Social Security numbers.</li>
-          <li><b>Private.</b> Each student&apos;s data is visible only to them, and they can download or delete it any time. Read <Link href="/security">how JobGoblin is secured</Link>.</li>
+          <li><b>Private.</b> Each student&apos;s data is visible only to them, and they can download or delete it. Read <Link href="/security">how JobGoblin is secured</Link>.</li>
           <li><b>Accessible.</b> Built to WCAG 2.2 AA: keyboard navigation, visible focus, readable contrast, screen-reader labels and reduced-motion support. <Cite id="wcag" /></li>
         </ul>
 

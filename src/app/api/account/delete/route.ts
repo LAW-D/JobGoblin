@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   if (error || !r) return json({ error: "Account deletion isn't set up yet. Ask the site owner to run supabase/account.sql." }, 503);
   if (!r.ok) {
     const why: Record<string, string> = {
-      paid: "Cancel your paid plan first (Manage plan), then delete your account.",
+      paid: "Cancel your paid plan first (Manage plan). You can delete your account once the month you paid for ends.",
       owner: "Site owners can't delete their account from here. Remove yourself from app_owners in Supabase first.",
       fresh: hasPassword ? "Please type your password again." : "Confirm it's you again, then delete within 5 minutes.",
     };

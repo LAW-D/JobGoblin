@@ -106,5 +106,4 @@ interface PlanOffer { link: string | null; price: string; gold5h: number }
 export interface PublicConfig {
   plans: { plus: PlanOffer; pro: PlanOffer };
   manageLink: string | null;
-  test: { plus: string; pro: string; portal: string };
 }

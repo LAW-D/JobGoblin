@@ -27,8 +27,8 @@ const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 interface Last { job: Listing; liked: boolean; jobId: string | null }
 
 export function Discover() {
-  const { profile } = useApp();
-  return <DiscoverDeck key={profile?.location || ""} />;
+  const { profile, plan } = useApp();
+  return <DiscoverDeck key={`${plan.plan} ${profile?.location || ""}`} />;
 }
 
 function DiscoverDeck() {
@@ -207,7 +207,7 @@ function DiscoverDeck() {
             : state === "out" ? (
               <DeckNote title={allow?.limit ? `That's your ${allow.limit} job cards for today` : "That's all for today"} text={`New cards arrive at ${allow?.resetAt ? clock(allow.resetAt) : "this time tomorrow"}. Until then, get your saved jobs ready.`} icon="cards">
                 <Link className="btn primary" href="/app/matches">Go to my matches</Link>
-                {plan.plan !== "pro" && <button className="btn" onClick={() => openDialog("plans")}>{plan.plan === "plus" ? "Get unlimited cards with Pro" : `Get ${LIMITS.plus.cards} a day with Plus`}</button>}
+                {plan.plan !== "pro" && <button className="btn" onClick={() => openDialog("plans")}>{plan.plan === "plus" ? "No daily limit with Pro" : `Get up to ${LIMITS.plus.cards} a day with Plus`}</button>}
               </DeckNote>)
             : !top ? (
               <DeckNote title={note === "off" ? "Job listings aren't connected yet." : state === "empty" ? "You've seen every job near you." : "No jobs match that filter."}

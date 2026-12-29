@@ -26,7 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="auth-pitch">
           <Mark size={84} className="auth-mark" />
           <h1>Swipe right on your first job.</h1>
-          <p>Make a free account to see real jobs near you, save the ones you like, and let Gobby get your applications ready.</p>
+          <p>Make a free account to see real jobs near you, save the ones you like, and get help from Gobby, your AI career coach.</p>
           <ul>
             <li><Icon name="check" />Real part-time jobs and internships near you</li>
             <li><Icon name="check" />See why each job fits you</li>
