@@ -4,13 +4,13 @@ const PLAN_NAMES: Record<PlanId, string> = { free: "Free plan", plus: "Plus plan
 export const LIMITS = {
   free: { cards: 25, messages: 20, gold5h: 3, imports: 5 },
   plus: { cards: 150, gold5h: 20, apps: 10 },
-  pro: { cards: null, gold5h: 60, apps: 25 },
+  pro: { cards: null, gold5h: 60, apps: 25, autopilot: 3 },
 } as const;
 
 export const PLAN_FEATURES: Record<PlanId, string[]> = {
   free: [`${LIMITS.free.cards} job cards a day`, `${LIMITS.free.messages} messages a day with Gobby`, "Track every match, from Saved to Offer", "Resume and cover letter builder"],
   plus: [`Up to ${LIMITS.plus.cards} job cards a day`, "Unlimited messages with Gobby", `Gobby gets ${LIMITS.plus.apps} applications a day ready`, "Cancel any time"],
-  pro: ["No daily limit on job cards", "Everything in Plus, with 3× more of Gobby's smartest answers", `Gobby gets ${LIMITS.pro.apps} applications a day ready`, "Cancel any time"],
+  pro: ["No daily limit on job cards", "Everything in Plus, with 3× more of Gobby's smartest answers", `Gobby gets ${LIMITS.pro.apps} applications a day ready`, `Autopilot: on days you visit, Gobby picks up to ${LIMITS.pro.autopilot} matching jobs and gets them ready`, "Cancel any time"],
 };
 
 export function effectivePlan(row: Partial<PlanRow> | null | undefined, now = Date.now()): EffectivePlan {

@@ -1,4 +1,5 @@
-import type { Listing, Profile } from "./types";
+import { LIMITS } from "./plans";
+import type { Application, Job, Listing, Profile } from "./types";
 
 export interface Reason { label: string; kind: "career" | "interest" | "skill" | "type" | "place" | "pay" | "fit" }
 
@@ -43,5 +44,23 @@ export function matchReasons(j: Listing, p: Partial<Profile> | null | undefined)
 }
 
 export const isStrongMatch = (reasons: Reason[]) => reasons.filter((r) => r.kind !== "place" && r.kind !== "fit").length >= 2;
+
+/** How many more jobs Autopilot may prepare today. start_application() enforces the same limits. */
+export function autopilotLeft(apps: Pick<Application, "auto" | "created_at">[], now = Date.now()): number {
+  const today = apps.filter((a) => now - Date.parse(a.created_at) < 864e5);
+  return Math.max(0, Math.min(LIMITS.pro.autopilot - today.filter((a) => a.auto).length, LIMITS.pro.apps - today.length));
+}
+
+/** The feed's best jobs, one per company, skipping companies already in the student's list. `fit` (0 to 100) comes from job_feed() and counts level and experience. */
+export function autopilotPicks(feed: Listing[], mine: Pick<Job, "company">[], left: number): Listing[] {
+  // "GRAEF", "Graef USA" and "Graef-USA, Inc." are one company. "Miami HEAT" and "Miami Nautique" are two.
+  const name = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^the /, "") + " ";
+  const taken = mine.map((j) => name(j.company));
+  return feed.filter((l) => {
+    const n = name(l.company);
+    if ((l.fit ?? 0) < 50 || taken.some((t) => t.startsWith(n) || n.startsWith(t))) return false;
+    taken.push(n); return true;
+  }).slice(0, left);
+}
 
 export { companyHue } from "./company";

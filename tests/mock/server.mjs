@@ -91,7 +91,15 @@ function rpc(name, body) {
       db.jobs.push(job); return { saved: true, jobId: job.id, allowance: allowance() };
     }
     case "unswipe_job": { const n = db.job_swipes.length; db.job_swipes = db.job_swipes.filter((s) => s.listing_id !== body.listing); const undone = n !== db.job_swipes.length; if (undone && day.used) day.used--; const had = db.jobs.length; if (undone && body.job) db.jobs = db.jobs.filter((j) => j.id !== body.job); return { undone, jobRemoved: had !== db.jobs.length, allowance: allowance() }; }
-    case "start_application": return { ok: false, why: "exists", id: db.applications[0]?.id, status: "ready", plan: "pro" };
+    case "start_application": {
+      const plan = process.env.MOCK_PLAN || db.plans[0].plan, auto = !!body.by_autopilot, old = db.applications.find((a) => a.job_id === body.job);
+      if (plan === "free" || (auto && plan !== "pro")) return { ok: false, why: plan === "free" ? "plan" : "pro", plan };
+      if (old && old.status !== "failed") return { ok: false, why: "exists", id: old.id, status: old.status, plan };
+      if (auto && db.applications.filter((a) => a.auto && Date.now() - Date.parse(a.created_at) < 864e5).length >= 3) return { ok: false, why: "autocap", limit: 3, plan };
+      const app = old || defaults("applications", { job_id: body.job, auto, resume_doc: null, letter_doc: null, answers: [], apply_email: "" });
+      app.status = "preparing"; if (!old) db.applications.push(app);
+      return { ok: true, id: app.id, plan };
+    }
     case "delete_my_account": return { ok: true };
     case "truncate_conversation": { const n = db.messages.length; db.messages = db.messages.filter((m) => !(m.conversation_id === body.conv && m.id > body.after_id)); return n - db.messages.length; }
     case "branch_conversation": {
@@ -140,6 +148,7 @@ function claude(body, res) {
   if (tool?.name === "label_chat") return send(res, 200, { content: [{ type: "tool_use", name: tool.name, input: { title: "Standing out for barista jobs", summary: "Tips for standing out when applying to barista jobs, and an offer to practice interview questions.", keywords: ["barista", "interview", "coffee", "first job"] } }] });
   if (tool?.name === "write_digest") return send(res, 200, { content: [{ type: "tool_use", name: tool.name, input: { notes: "- Wants a barista job\n- Practiced interview answers" } }] });
   if (tool?.name === "suggest_steps") return send(res, 200, { content: [{ type: "tool_use", name: tool.name, input: { items: ["Ask Ms. Rivera to be a reference", "Practice the 'tell me about yourself' answer", "Apply to two weekend barista jobs"] } }] });
+  if (tool?.name === "application_pack") return send(res, 200, { content: [{ type: "tool_use", name: tool.name, input: { resume: {}, letter: { greeting: "Dear Hiring Manager,", paragraphs: ["I'd love to join your team. I'm friendly, reliable and quick to learn."], closing: "Sincerely," }, answers: [{ question: "Why do you want to work here?", answer: "I like helping people, and your team looks like a great place to learn." }] } }] });
   if (tool?.name === "update_resume") return send(res, 200, { content: [{ type: "text", text: "I made your bullets start with strong verbs and added numbers where you gave them." }, { type: "tool_use", name: tool.name, input: { note: "Stronger bullets", summary: "Friendly, reliable junior with two years of customer service at school events and a family café." } }] });
   return send(res, 200, { content: [{ type: "text", text: "- Wants a part-time barista job in Austin\n- Junior at Lakeside High" }] });
 }

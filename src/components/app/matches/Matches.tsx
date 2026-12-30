@@ -9,6 +9,7 @@ import { CompanyLogo } from "@/components/jobs/CompanyLogo";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ago, dateOnly, safeUrl } from "@/lib/format";
+import { LIMITS } from "@/lib/plans";
 import { companyHue, sceneFor } from "@/lib/company";
 import type { Application, Job, JobStatus } from "@/lib/types";
 import { ScreenHead } from "../AppShell";
@@ -24,7 +25,7 @@ const STAGES: [JobStatus, string][] = [["saved", "Saved"], ["applied", "Applied"
 
 export function Matches() {
   const W = useWorkspace();
-  const { setMatches, openDialog, setRecent } = useApp();
+  const { openDialog, plan, profile } = useApp();
   const params = useSearchParams(), want = params.get("job"), askStage = params.get("stage") as JobStatus | null;
   const [stage, setStage] = useState<JobStatus>(() => (askStage && askStage in STATUS ? askStage : "saved"));
   const [sheet, setSheet] = useState<Job | null>(null);
@@ -32,11 +33,6 @@ export function Matches() {
   const [tabsRef, tabsFade] = useEdgeFade<HTMLDivElement>();
   const [dlg, setDlg] = useState<{ kind: "job" | "letter" | "review"; job?: Job | null; app?: Application } | null>(null);
 
-  useEffect(() => {
-    if (!W.loaded) return;
-    setMatches(W.jobs.filter((j) => j.status === "saved").length);
-    setRecent(W.jobs.filter((j) => j.status !== "closed").slice(0, 5).map((j) => ({ id: j.id, title: j.title, company: j.company, status: j.status, logo_url: j.logo_url, company_site: j.company_site })));
-  }, [W.loaded, W.jobs, setMatches, setRecent]);
   const [linked, setLinked] = useState<string | null>(null);
   if (linked !== want) {
     const j = want ? W.jobs.find((x) => x.id === want) : undefined;
@@ -66,6 +62,13 @@ export function Matches() {
         <button className="btn" onClick={() => setDlg({ kind: "job", job: null })}><Icon name="plus" />Add a job</button>
       </ScreenHead>
 
+      {plan.plan === "pro" && (
+        <label className="switch autopilot">
+          <input type="checkbox" checked={!!profile?.autopilot} onChange={(e) => W.setAutopilot(e.target.checked)} />
+          <span>Autopilot<small>Once a day, when you open Matches or your dashboard, Gobby picks up to {LIMITS.pro.autopilot} new jobs that match you and gets the applications ready. You check them and send them yourself.</small></span>
+        </label>
+      )}
+
       {!W.loaded ? <p className="empty-note">Loading your matches…</p> : !W.jobs.length ? (
         <div className="empty-hero">
           <span className="eh-cards" aria-hidden="true"><i /><i /><Mark size={44} /></span>
@@ -93,6 +96,7 @@ export function Matches() {
                           {a && <em className={`ap ${W.busyApps.has(j.id) ? "preparing" : a.status}`}>{W.busyApps.has(j.id) ? "Getting ready" : { preparing: "Getting ready", ready: "Ready to send", applied: "Sent", failed: "Didn't finish" }[a.status]}</em>}
                           {j.next_date && <small className="due">{DATE_LABEL[j.status]} {dateOnly(j.next_date)}</small>}
                           {!a && !j.next_date && <small>Saved {ago(j.created_at)}</small>}
+                          {a?.auto && <small>Picked by Autopilot</small>}
                         </span></span>
                     </button>
                     <button className={`btn sm${n.primary ? " primary" : ""} mr-act`} onClick={n.run} disabled={W.busyApps.has(j.id)} aria-label={`${n.label}: ${j.title}`} title={n.label}><Icon name={n.icon} /><span className="mr-act-l">{n.label}</span></button>

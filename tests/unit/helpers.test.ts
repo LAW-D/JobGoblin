@@ -83,3 +83,33 @@ describe("match reasons (why a job is on a student's deck)", () => {
     expect(companyHue("Cosmic Coffee")).toBe(companyHue("Cosmic Coffee"));
   });
 });
+
+import { autopilotLeft, autopilotPicks } from "@/lib/match";
+import type { Listing } from "@/lib/types";
+describe("Autopilot's daily limit", () => {
+  const now = Date.now(), app = (auto: boolean, hoursAgo: number) => ({ auto, created_at: new Date(now - hoursAgo * 36e5).toISOString() });
+  it("allows 3 a day, counting only the last 24 hours", () => {
+    expect(autopilotLeft([], now)).toBe(3);
+    expect(autopilotLeft([app(true, 1), app(false, 1), app(true, 30)], now)).toBe(2);
+    expect(autopilotLeft([app(true, 1), app(true, 2), app(true, 3), app(true, 4)], now)).toBe(0);
+  });
+  it("never goes past Pro's 25 applications a day", () => {
+    expect(autopilotLeft(Array.from({ length: 24 }, () => app(false, 2)), now)).toBe(1);
+    expect(autopilotLeft(Array.from({ length: 25 }, () => app(false, 2)), now)).toBe(0);
+  });
+});
+describe("Autopilot's picks", () => {
+  const feed = (...rows: [string, number?][]) => rows.map(([company, fit], i) => ({ id: String(i), company, fit }) as Listing);
+  const ids = (l: Listing[]) => l.map((x) => x.id).join();
+  it("takes the best first and never a poor fit", () => {
+    expect(ids(autopilotPicks(feed(["Acme", 90], ["Bolt", 49], ["Cove"], ["Dune", 50]), [], 3))).toBe("0,3");
+    expect(ids(autopilotPicks(feed(["Acme", 90], ["Bolt", 80], ["Cove", 70], ["Dune", 60]), [], 3))).toBe("0,1,2");
+  });
+  it("applies to a company once, however its name is written", () => {
+    expect(ids(autopilotPicks(feed(["Graef USA", 99], ["Graef-USA, Inc.", 99], ["GRAEF", 98], ["The Home Depot", 90], ["Home Depot", 90]), [], 5))).toBe("0,3");
+    expect(ids(autopilotPicks(feed(["FedEx Logistics", 99], ["Kimley-Horn", 80]), [{ company: "FedEx" }], 3))).toBe("1");
+  });
+  it("keeps different companies that share a first word", () => {
+    expect(ids(autopilotPicks(feed(["Miami HEAT", 90], ["Miami Nautique International", 90], ["General Motors", 90]), [{ company: "Miami Dade College" }, { company: "GE" }], 5))).toBe("0,1,2");
+  });
+});

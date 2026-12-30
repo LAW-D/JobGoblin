@@ -1,20 +1,22 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { downloadDocument } from "@/lib/documents/download";
 import { blankLetter, normalizeResume } from "@/lib/documents/shape";
+import { autopilotLeft, autopilotPicks } from "@/lib/match";
 import type { Application, DocSummary, Job, JobStatus } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { queueChat } from "./chat/ChatView";
 import { createDocument, pendingAsk } from "./docs";
 import { importResume, pickFiles, RESUME_TYPES } from "./files";
 
+let autopilotBusy = false, autopilotTold = ""; // shared by every page that uses the workspace
+
 export function useWorkspace() {
-  const { sb, me, plan, toast, ask, api, openDialog, saveProfile, profile } = useApp();
+  const { sb, me, plan, toast, ask, api, openDialog, saveProfile, profile, busyApps, setBusyApps, setMatches, setRecent } = useApp();
   const router = useRouter();
   const [jobs, setJobs] = useState<Job[]>([]), [docs, setDocs] = useState<DocSummary[]>([]), [apps, setApps] = useState<Application[]>([]);
   const [loaded, setLoaded] = useState(false), [failed, setFailed] = useState(false);
-  const [busyApps, setBusyApps] = useState<Set<string>>(new Set());
   const paid = plan.plan === "plus" || plan.plan === "pro";
 
   const fetchAll = useCallback(() => Promise.all([
@@ -33,7 +35,12 @@ export function useWorkspace() {
     let live = true;
     fetchAll().then((r) => { if (live) apply(r); });
     return () => { live = false; };
-  }, [fetchAll, apply]);
+  }, [fetchAll, apply, busyApps]);
+  useEffect(() => {
+    if (!loaded) return;
+    setMatches(jobs.filter((j) => j.status === "saved").length);
+    setRecent(jobs.filter((j) => j.status !== "closed").slice(0, 5).map((j) => ({ id: j.id, title: j.title, company: j.company, status: j.status, logo_url: j.logo_url, company_site: j.company_site })));
+  }, [loaded, jobs, setMatches, setRecent]);
 
   const open = (id: string, msg?: string) => { if (msg) pendingAsk.set(id, msg); router.push(`/app/docs/${id}`); };
   const latestResume = async () => (await sb.from("documents").select("id,title,content").eq("kind", "resume").order("updated_at", { ascending: false }).limit(1).maybeSingle()).data;
@@ -94,6 +101,46 @@ export function useWorkspace() {
     return true;
   };
 
+  // Pro Autopilot: once a day, save the best new matches and get each application ready. The student checks and sends them.
+  const autopilot = useEffectEvent(async () => {
+    const key = `jg-autopilot-${me.id}`, left = autopilotLeft(apps);
+    let last = 0; try { last = +(localStorage.getItem(key) || 0); } catch {}
+    if (autopilotBusy || !left || Date.now() - last < 864e5) return;
+    const tell = (text: string, o: Parameters<typeof toast>[1] = {}) => { if (autopilotTold !== text) toast((autopilotTold = text), { key: "autopilot", ...o }); };
+    autopilotBusy = true;
+    try {
+      const [{ data, error }, r] = await Promise.all([sb.rpc("job_feed", { lim: 40 }), latestResume()]);
+      if (error) return;
+      if (data.needsLocation) return tell("Autopilot needs to know where you want to work.", { action: "Pick a place", onAction: () => openDialog("onboard", "edit:place") });
+      const { experience, education, skills } = normalizeResume(r?.content);
+      if (!experience.length && !education.length && !skills.length) return tell("Autopilot needs a resume to work from.", { action: "Make a resume", onAction: newResume });
+      const picks = autopilotPicks(data.jobs, jobs, left);
+      if (!picks.length) return tell("Autopilot found no strong matches right now. It looks again next time you visit.");
+      const ids: string[] = (await Promise.all(picks.map((l) => sb.rpc("swipe_job", { listing: l.id, liked: true })))).flatMap((x) => x.data?.jobId || []);
+      if (!ids.length) return;
+      try { localStorage.setItem(key, String(Date.now())); } catch {}
+      setBusyApps((x) => new Set([...x, ...ids]));
+      // All at once: the server finishes them even if the student closes the tab.
+      const made = (await Promise.all(ids.map(async (jobId) => {
+        const { ok } = await api("/api/doc", { mode: "apply", jobId, auto: true });
+        setBusyApps((x) => new Set([...x].filter((id) => id !== jobId)));
+        return ok;
+      }))).filter(Boolean).length;
+      tell(made ? `Autopilot got ${made} application${made === 1 ? "" : "s"} ready. Check ${made === 1 ? "it" : "them"} in Matches.`
+        : "Autopilot saved some jobs but couldn't finish the applications. Press Get it ready in Matches to try again.");
+    } finally { autopilotBusy = false; }
+  });
+  const autopilotOn = plan.plan === "pro" && !!profile?.autopilot, place = profile?.location;
+  useEffect(() => {
+    if (!loaded || !autopilotOn) return;
+    const t = setTimeout(() => autopilot(), 0);
+    return () => clearTimeout(t);
+  }, [loaded, autopilotOn, place]);
+  const setAutopilot = async (on: boolean) => {
+    autopilotTold = "";
+    if (await saveProfile({ autopilot: on })) toast(on ? "Autopilot is on." : "Autopilot is off.", { key: "autopilot" });
+  };
+
   const setStatus = async (j: Job, status: JobStatus) => {
     const at = new Date().toISOString();
     if ((await sb.from("jobs").update({ status, updated_at: at }).eq("id", j.id)).error) return toast("Couldn't update that job.");
@@ -126,5 +173,5 @@ export function useWorkspace() {
     setApps((l) => l.filter((x) => x.id !== a.id));
   };
 
-  return { jobs, docs, apps, loaded, failed, load, busyApps, paid, newResume, uploadResume, letterFor, tailorFor, practice, followUp, queueOffer, download, prepare, setStatus, delJob, copyDoc, renameDoc, delDoc, removeApp };
+  return { jobs, docs, apps, loaded, failed, load, busyApps, paid, newResume, uploadResume, letterFor, tailorFor, practice, followUp, queueOffer, download, prepare, setAutopilot, setStatus, delJob, copyDoc, renameDoc, delDoc, removeApp };
 }

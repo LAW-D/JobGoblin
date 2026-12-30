@@ -48,6 +48,7 @@ interface Ctx extends Omit<Initial, "plan"> {
   setRecent: React.Dispatch<React.SetStateAction<MiniJob[]>>;
   setHasResume: (v: boolean) => void;
   due: number; setDue: (n: number) => void;
+  busyApps: Set<string>; setBusyApps: React.Dispatch<React.SetStateAction<Set<string>>>;
 }
 const AppCtx = createContext<Ctx | null>(null);
 export const useApp = () => { const c = useContext(AppCtx); if (!c) throw new Error("useApp outside AppProvider"); return c; };
@@ -68,6 +69,7 @@ export function AppProvider({ initial, children }: { initial: Initial; children:
   const [recent, setRecent] = useState(initial.recent);
   const [hasResume, setHasResume] = useState(initial.hasResume);
   const [due, setDue] = useState(initial.due);
+  const [busyApps, setBusyApps] = useState<Set<string>>(new Set());
   const [live] = useState(() => new Map<string, Turn>());
   const seq = useRef(0);
 
@@ -112,8 +114,8 @@ export function AppProvider({ initial, children }: { initial: Initial; children:
     ...initial, sb, profile, plan: effectivePlan(planRow), owner, admin, pending, chats,
     setProfile, saveProfile, loadPlan, setOwner, setAdmin, setPending, reloadOwner, setChats, loadChats,
     toasts, toast, dismiss, ask, asking, api, dialog, openDialog, dialogArg, live,
-    firstName: initial.me.name.split(" ")[0] || "", matches, setMatches, recent, setRecent, hasResume, setHasResume, due, setDue,
-  }), [matches, recent, hasResume, due, initial, sb, profile, planRow, owner, admin, pending, chats, saveProfile, loadPlan, reloadOwner, loadChats, toasts, toast, dismiss, ask, asking, api, dialog, openDialog, dialogArg, live]);
+    firstName: initial.me.name.split(" ")[0] || "", matches, setMatches, recent, setRecent, hasResume, setHasResume, due, setDue, busyApps, setBusyApps,
+  }), [matches, recent, hasResume, due, busyApps, initial, sb, profile, planRow, owner, admin, pending, chats, saveProfile, loadPlan, reloadOwner, loadChats, toasts, toast, dismiss, ask, asking, api, dialog, openDialog, dialogArg, live]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -14,6 +14,7 @@ JobGoblin shows real jobs near a student one card at a time. They swipe right to
 - Listings come from Google for Jobs (via JSearch) and USAJOBS.
 - **Resume and cover letter builder**: live preview, three templates, version history, one-click undo of AI edits, and PDF and Word downloads that match the preview exactly.
 - **Prepared applications** (Plus and Pro): a tailored resume, a cover letter and answers to the form's likely questions. The student always reviews and submits.
+- **Autopilot** (Pro, switched on in Matches): once a day, when the student opens Matches or their dashboard, Gobby saves up to 3 strong matches and prepares each application.
 - **Account controls**: download all data, delete the account, log out everywhere.
 
 ## Tech stack
